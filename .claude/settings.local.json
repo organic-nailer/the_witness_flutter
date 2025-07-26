@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter:*)",
+      "WebFetch(domain:applizm.com)",
+      "Bash(#!/bin/bash\ncount=1\ntotal_images=0\nwhile IFS= read -r url; do\n    # Convert http to https\n    https_url=$(echo \"\"$url\"\" | sed ''s/http:/https:/'')\n    folder_name=\"\"site_$(printf \"\"%02d\"\" $count)\"\"\n    \n    echo \"\"[$count/18] Processing: $https_url\"\"\n    echo \"\"  -> Downloading to images/$folder_name/\"\"\n    \n    # Get images from the page\n    curl -s \"\"$https_url\"\" | grep -o ''src=\"\"[^\"\"]*\\.\\(jpg\\|jpeg\\|png\\|gif\\|webp\\)'' | sed ''s/src=\"\"//'' | head -30 > \"\"/tmp/site_${count}_images.txt\"\"\n    \n    image_count=1\n    site_success=0\n    while IFS= read -r img_url; do\n        if [ ! -z \"\"$img_url\"\" ]; then\n            # Ensure https for image URLs\n            img_url=$(echo \"\"$img_url\"\" | sed ''s/http:/https:/'')\n            extension=\"\"${img_url##*.}\"\"\n            filename=\"\"img_$(printf \"\"%02d\"\" $image_count).$extension\"\"\n            \n            curl -L -s \"\"$img_url\"\" -o \"\"images/$folder_name/$filename\"\" 2>/dev/null\n            if [ -s \"\"images/$folder_name/$filename\"\" ]; then\n                site_success=$((site_success + 1))\n            else\n                rm -f \"\"images/$folder_name/$filename\"\"\n            fi\n            image_count=$((image_count + 1))\n        fi\n    done < \"\"/tmp/site_${count}_images.txt\"\"\n    \n    echo \"\"  -> Downloaded $site_success images\"\"\n    total_images=$((total_images + site_success))\n    \n    count=$((count + 1))\ndone < /tmp/urls.txt\n\necho \"\"\"\"\necho \"\"=== DOWNLOAD COMPLETE ===\"\"\necho \"\"Total images downloaded: $total_images\"\"\necho \"\"\"\"\necho \"\"Summary by site:\"\"\nfor dir in images/*/; do\n    count=$(ls \"\"$dir\"\" 2>/dev/null | wc -l)\n    echo \"\"$(basename \"\"$dir\"\"): $count images\"\"\ndone)"
+    ],
+    "deny": []
+  }
+}
