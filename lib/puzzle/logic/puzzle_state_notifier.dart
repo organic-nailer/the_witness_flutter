@@ -73,10 +73,15 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
   }
 
   void onMoveCursor(Offset relativePosition, Offset relativeDelta) {
-    if (value.status == PuzzleStatus.none) return;
-    if (value.status == PuzzleStatus.free) {
+    if (value.status == PuzzleStatus.none) {
       value = value.copyWith(relativeCursorPosition: relativePosition);
       return;
+    }
+    if (value.status == PuzzleStatus.free ||
+        value.status == PuzzleStatus.cleared) {
+      value = value.copyWith(
+        relativeCursorPosition: value.relativeCursorPosition + relativeDelta,
+      );
     }
     if (value.status == PuzzleStatus.inPuzzle) {
       final movement = relativeDelta;

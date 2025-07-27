@@ -45,14 +45,13 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
 
   void _handleKeyEvent(KeyEvent event) {
     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.space) {
-      _puzzleStateNotifier.togglePuzzleFocus();
-
       // TODO: ここにあるのは違和感
       if (_puzzleStateNotifier.value.status == PuzzleStatus.none) {
         _lockableListenerController?.startLock();
       } else {
         _lockableListenerController?.stopLock();
       }
+      _puzzleStateNotifier.togglePuzzleFocus();
     }
   }
 
@@ -67,7 +66,10 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
     print('Pointer down at: $position');
     for (var startNodeId in widget.puzzle.startNodes) {
       final startNode = widget.puzzle.nodes[startNodeId]!;
-      final distance = (position - startNode.position * puzzleSize);
+      final distance =
+          (_puzzleStateNotifier.value.relativeCursorPosition -
+              startNode.position) *
+          puzzleSize;
       if (distance.distance < puzzleSize * 9 / 80 / 2) {
         _puzzleStateNotifier.onClick(startNodeId);
         return;
@@ -95,6 +97,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
                     autofocus: true,
                     onKeyEvent: _handleKeyEvent,
                     child: LockableListener(
+                      controller: _lockableListenerController!,
                       onPointerHover: (event) {
                         _onPointerMoved(event.localPosition, event.delta);
                       },
@@ -133,45 +136,35 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
                                 ),
                               ),
                             ),
-                            Positioned.fill(
-                              child: Stack(
-                                children: [
-                                  if (puzzleState.status != PuzzleStatus.none)
-                                    Positioned(
-                                      left:
-                                          puzzleState
-                                                  .relativeCursorPosition
-                                                  .dx *
-                                              puzzleSize -
-                                          cursorDiameter / 2,
-                                      top:
-                                          puzzleState
-                                                  .relativeCursorPosition
-                                                  .dy *
-                                              puzzleSize -
-                                          cursorDiameter / 2,
-                                      child: Container(
-                                        width: cursorDiameter,
-                                        height: cursorDiameter,
-                                        decoration: BoxDecoration(
-                                          color: Colors.black38,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Center(
-                                          child: Container(
-                                            width: cursorDiameter * 0.8,
-                                            height: cursorDiameter * 0.8,
-                                            decoration: BoxDecoration(
-                                              color: Colors.white38,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        ),
+                            if (puzzleState.status != PuzzleStatus.none)
+                              Positioned(
+                                left:
+                                    puzzleState.relativeCursorPosition.dx *
+                                        puzzleSize -
+                                    cursorDiameter / 2,
+                                top:
+                                    puzzleState.relativeCursorPosition.dy *
+                                        puzzleSize -
+                                    cursorDiameter / 2,
+                                child: Container(
+                                  width: cursorDiameter,
+                                  height: cursorDiameter,
+                                  decoration: BoxDecoration(
+                                    color: Colors.black38,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Container(
+                                      width: cursorDiameter * 0.8,
+                                      height: cursorDiameter * 0.8,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white38,
+                                        shape: BoxShape.circle,
                                       ),
                                     ),
-                                ],
+                                  ),
+                                ),
                               ),
-                            ),
                             if (puzzleState.status != PuzzleStatus.none)
                               Positioned.fill(
                                 child: IgnorePointer(

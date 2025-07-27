@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -98,6 +99,7 @@ class _LockableListenerState extends State<LockableListener> {
   }
 
   void _onPointerMoved(PointerLockMoveEvent event) {
+    print('($cursorPosition) pointer moved delta: ${event.delta}');
     if (cursorPosition != null) {
       cursorPosition = cursorPosition! + event.delta;
     }
@@ -116,34 +118,59 @@ class _LockableListenerState extends State<LockableListener> {
   Widget build(BuildContext context) {
     return Listener(
       onPointerDown: (event) {
-        if (widget.onPointerDown != null) {
-          widget.onPointerDown!(event);
+        print('($cursorPosition) Pointer down at: ${event.position}');
+        if (widget.controller?.isLocked ?? false) {
+          if (widget.onPointerDown != null) {
+            widget.onPointerDown!(
+              PointerDownEvent(position: cursorPosition ?? event.localPosition),
+            );
+          }
+        } else {
+          if (widget.onPointerDown != null) {
+            widget.onPointerDown!(event);
+          }
+          cursorPosition = event.localPosition;
         }
-        cursorPosition = event.position;
       },
       onPointerMove: (event) {
+        print('($cursorPosition) Pointer moved to: ${event.position}');
+        if (widget.controller?.isLocked ?? false) {
+          return;
+        }
         if (widget.onPointerMove != null) {
           widget.onPointerMove!(event);
         }
-        cursorPosition = event.position;
+        cursorPosition = event.localPosition;
       },
       onPointerUp: (event) {
-        if (widget.onPointerUp != null) {
-          widget.onPointerUp!(event);
+        print('($cursorPosition) Pointer up at: ${event.position}');
+        if (widget.controller?.isLocked ?? false) {
+          if (widget.onPointerUp != null) {
+            widget.onPointerUp!(
+              PointerUpEvent(position: cursorPosition ?? event.localPosition),
+            );
+          }
+        } else {
+          if (widget.onPointerUp != null) {
+            widget.onPointerUp!(event);
+          }
         }
-        cursorPosition = null;
       },
       onPointerHover: (event) {
+        print('($cursorPosition) Pointer hovered at: ${event.position}');
+        if (widget.controller?.isLocked ?? false) {
+          return;
+        }
         if (widget.onPointerHover != null) {
           widget.onPointerHover!(event);
         }
-        cursorPosition = event.position;
+        cursorPosition = event.localPosition;
       },
       onPointerCancel: (event) {
+        print('($cursorPosition)  Pointer cancelled at: ${event.position}');
         if (widget.onPointerCancel != null) {
           widget.onPointerCancel!(event);
         }
-        cursorPosition = null;
       },
       child: widget.child,
     );
