@@ -21,7 +21,7 @@ class MyApp extends StatelessWidget {
       home: Scaffold(
         appBar: AppBar(title: const Text('The Witness Flutter')),
         body: PuzzleBoardView(
-          puzzle: Puzzle.fromDefinition(PuzzleDefinitions.simple),
+          puzzle: Puzzle.fromDefinition(PuzzleDefinitions.entry3),
         ),
       ),
     );

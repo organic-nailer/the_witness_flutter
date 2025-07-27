@@ -1,17 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 
 class PuzzleCustomPainter extends CustomPainter {
-  final Map<int, PuzzleNode> nodes;
-  final Map<int, PuzzleEdge> edges;
-  final Set<int> startNodes;
-  final Set<int> endNodes;
-  const PuzzleCustomPainter({
-    required this.edges,
-    required this.nodes,
-    required this.startNodes,
-    required this.endNodes,
-  });
+  final Puzzle puzzle;
+  const PuzzleCustomPainter({required this.puzzle});
 
   static final backgroundColor = Colors.yellow.shade600;
   static final foregroundColor = Color.alphaBlend(
@@ -36,13 +29,25 @@ class PuzzleCustomPainter extends CustomPainter {
     final nodePaint = Paint()
       ..color = foregroundColor
       ..style = PaintingStyle.fill;
-    for (final entry in nodes.entries) {
+    for (final entry in puzzle.nodes.entries) {
       final node = entry.value;
-      canvas.drawCircle(
-        Offset(node.position.dx * width, node.position.dy * width),
-        startNodes.contains(entry.key) ? startDiameter / 2 : lineWidth / 2,
-        nodePaint,
-      );
+      if (puzzle.startNodes.contains(entry.key)) {
+        // 開始ノードは大きく描画
+        canvas.drawCircle(node.position * width, startDiameter / 2, nodePaint);
+      } else if (puzzle.connectedEdges[node.id]!.length <= 1 &&
+          !puzzle.endNodes.contains(entry.key)) {
+        // 終端かつEndNodeでないノードは四角で描画
+        canvas.drawRect(
+          Rect.fromCenter(
+            center: node.position * width,
+            width: lineWidth,
+            height: lineWidth,
+          ),
+          nodePaint,
+        );
+      } else {
+        canvas.drawCircle(node.position * width, lineWidth / 2, nodePaint);
+      }
     }
 
     // edgeを描画
@@ -50,7 +55,7 @@ class PuzzleCustomPainter extends CustomPainter {
       ..color = foregroundColor
       ..strokeWidth = lineWidth
       ..style = PaintingStyle.stroke;
-    for (final edge in edges.values) {
+    for (final edge in puzzle.edges.values) {
       final start = edge.startNode;
       final end = edge.endNode;
       canvas.drawLine(

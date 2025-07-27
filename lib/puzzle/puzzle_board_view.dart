@@ -143,10 +143,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
                             Positioned.fill(
                               child: CustomPaint(
                                 painter: PuzzleCustomPainter(
-                                  edges: puzzleState.puzzle.edges,
-                                  nodes: puzzleState.puzzle.nodes,
-                                  startNodes: puzzleState.puzzle.startNodes,
-                                  endNodes: puzzleState.puzzle.endNodes,
+                                  puzzle: puzzleState.puzzle,
                                 ),
                               ),
                             ),

@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
+import 'package:the_witness_flutter/puzzle/logic/puzzle_checker.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_status.dart';
 import 'package:the_witness_flutter/util.dart';
@@ -250,7 +251,14 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       if (value.trajectoryStack.lastOrNull is PuzzleNode) {
         final lastNode = value.trajectoryStack.last as PuzzleNode;
         if (value.puzzle.endNodes.contains(lastNode.id)) {
-          value = value.copyWith(status: PuzzleStatus.cleared, isSolved: true);
+          final isSolved = PuzzleChecker().isPuzzleSolved(
+            value.puzzle,
+            value.trajectoryStack,
+          );
+          value = value.copyWith(
+            status: PuzzleStatus.cleared,
+            isSolved: isSolved,
+          );
           return;
         }
       }

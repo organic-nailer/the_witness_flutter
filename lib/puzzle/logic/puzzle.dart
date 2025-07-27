@@ -12,6 +12,7 @@ class Puzzle {
 
   late final Map<int, List<({double start, double end, int edgeId})>>
   escapeEdges;
+  late final Map<int, Set<PuzzleEdge>> connectedEdges;
 
   Puzzle({
     required this.nodes,
@@ -81,6 +82,13 @@ class Puzzle {
           edgeId: targetEdges[i].$1.edgeId,
         ));
       }
+    }
+
+    // 接続されているエッジを計算する
+    connectedEdges = {};
+    for (var edge in edges.values) {
+      connectedEdges.putIfAbsent(edge.startNode.id, () => {}).add(edge);
+      connectedEdges.putIfAbsent(edge.endNode.id, () => {}).add(edge);
     }
   }
 
