@@ -7,8 +7,7 @@ import 'package:the_witness_flutter/util.dart';
 class PuzzleState {
   final Puzzle puzzle;
   final PuzzleStatus status;
-  final List<PuzzleElement> trajectoryStack;
-  final ({bool fromStart, double progress}) currentTrajectoryState;
+  final TrajectoryStack trajectoryStack;
   final bool isSolved;
   final Offset relativeCursorPosition;
 
@@ -16,7 +15,6 @@ class PuzzleState {
     required this.puzzle,
     required this.status,
     required this.trajectoryStack,
-    required this.currentTrajectoryState,
     required this.isSolved,
     required this.relativeCursorPosition,
   });
@@ -24,8 +22,7 @@ class PuzzleState {
   PuzzleState copyWith({
     Puzzle? puzzle,
     PuzzleStatus? status,
-    List<PuzzleElement>? trajectoryStack,
-    ({bool fromStart, double progress})? currentTrajectoryState,
+    TrajectoryStack? trajectoryStack,
     bool? isSolved,
     Offset? relativeCursorPosition,
   }) {
@@ -33,12 +30,100 @@ class PuzzleState {
       puzzle: puzzle ?? this.puzzle,
       status: status ?? this.status,
       trajectoryStack: trajectoryStack ?? this.trajectoryStack,
-      currentTrajectoryState:
-          currentTrajectoryState ?? this.currentTrajectoryState,
       isSolved: isSolved ?? this.isSolved,
       relativeCursorPosition:
           relativeCursorPosition ?? this.relativeCursorPosition,
     );
+  }
+}
+
+class TrajectoryStack {
+  final List<PuzzleElement> stack;
+  final bool fromStart;
+  final double progress;
+
+  const TrajectoryStack({
+    required this.stack,
+    required this.fromStart,
+    required this.progress,
+  });
+
+  static const TrajectoryStack empty = TrajectoryStack(
+    stack: [],
+    fromStart: true,
+    progress: 0.0,
+  );
+
+  TrajectoryStack.fromStart(PuzzleNode startNode)
+    : stack = [startNode],
+      fromStart = true,
+      progress = 0.0;
+
+  PuzzleElement get last => stack.last;
+  PuzzleElement? get lastOrNull => stack.lastOrNull;
+
+  TrajectoryStack updateProgress(double newProgress) {
+    if (newProgress < 0.0 || newProgress > 1.0) {
+      throw ArgumentError('Progress must be between 0.0 and 1.0');
+    }
+    return TrajectoryStack(
+      stack: stack,
+      fromStart: fromStart,
+      progress: newProgress,
+    );
+  }
+
+  TrajectoryStack push(PuzzleElement element) {
+    return TrajectoryStack(
+      stack: [...stack, element],
+      fromStart: true,
+      progress: 0.0,
+    );
+  }
+
+  TrajectoryStack pop() {
+    if (stack.isEmpty) return this;
+    return TrajectoryStack(
+      stack: stack.sublist(0, stack.length - 1),
+      fromStart: true,
+      progress: 0.0,
+    );
+  }
+
+  TrajectoryStack moveOnNewEdge(PuzzleEdge edge) {
+    assert(
+      stack.isNotEmpty && stack.last is PuzzleNode,
+      'Last element must be a PuzzleNode to start a new edge',
+    );
+
+    if (stack.length >= 2 &&
+        (stack[stack.length - 2] as PuzzleEdge?)?.edgeId == edge.edgeId) {
+      // 新しいEdgeと直前のEdgeが同じ場合は戻っているので、
+      // 直前のEdgeを削除して進行方向を反転させる
+      return TrajectoryStack(
+        stack: stack.sublist(0, stack.length - 1),
+        fromStart: edge.endNode.id == (stack.last as PuzzleNode).id,
+        progress: 1.0,
+      );
+    } else {
+      return TrajectoryStack(
+        stack: [...stack, edge],
+        fromStart: edge.startNode.id == (stack.last as PuzzleNode).id,
+        progress: 0.0,
+      );
+    }
+  }
+
+  bool contains(PuzzleElement element) {
+    return stack.contains(element);
+  }
+
+  bool get isEmpty => stack.isEmpty;
+  bool get isNotEmpty => stack.isNotEmpty;
+  int get length => stack.length;
+
+  PuzzleElement operator [](int index) {
+    return stack[index];
   }
 }
 
@@ -49,12 +134,13 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         PuzzleState(
           puzzle: puzzle,
           status: PuzzleStatus.none,
-          trajectoryStack: [],
-          currentTrajectoryState: (fromStart: true, progress: 0.0),
+          trajectoryStack: TrajectoryStack.empty,
           isSolved: false,
           relativeCursorPosition: Offset.zero,
         ),
       );
+
+  Puzzle get puzzle => value.puzzle;
 
   void togglePuzzleFocus() {
     switch (value.status) {
@@ -64,10 +150,7 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         {
           value = value.copyWith(status: PuzzleStatus.none);
           if (!value.isSolved) {
-            value = value.copyWith(
-              trajectoryStack: [],
-              currentTrajectoryState: (fromStart: true, progress: 0.0),
-            );
+            value = value.copyWith(trajectoryStack: TrajectoryStack.empty);
           }
         }
     }
@@ -89,20 +172,18 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       final lastElement = value.trajectoryStack.lastOrNull;
       if (lastElement is PuzzleEdge) {
         // Update the progress of the last edge in the trajectory
-        final nVector = lastElement.getNVector(
-          value.currentTrajectoryState.fromStart,
-        );
+        final nVector = lastElement.getNVector(value.trajectoryStack.fromStart);
         final movementAlongNVector = movement.dot(nVector);
 
         final newProgress =
-            (value.currentTrajectoryState.progress +
+            (value.trajectoryStack.progress +
                     movementAlongNVector / lastElement.length)
                 .clamp(0.0, 1.0);
         final newCursorPosition = Offset.lerp(
-          value.currentTrajectoryState.fromStart
+          value.trajectoryStack.fromStart
               ? lastElement.startNode.position
               : lastElement.endNode.position,
-          value.currentTrajectoryState.fromStart
+          value.trajectoryStack.fromStart
               ? lastElement.endNode.position
               : lastElement.startNode.position,
           newProgress,
@@ -111,28 +192,21 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         if (hitTest(newCursorPosition)) return;
 
         value = value.copyWith(
-          currentTrajectoryState: (
-            fromStart: value.currentTrajectoryState.fromStart,
-            progress: newProgress,
-          ),
+          trajectoryStack: value.trajectoryStack.updateProgress(newProgress),
           relativeCursorPosition: newCursorPosition,
         );
-        if (value.currentTrajectoryState.progress >= 1.0) {
+        if (value.trajectoryStack.progress >= 1.0) {
           // If the progress reaches the end, pop the edge from the stack
-          final newNode = value.currentTrajectoryState.fromStart
+          final newNode = value.trajectoryStack.fromStart
               ? lastElement.endNode
               : lastElement.startNode;
           value = value.copyWith(
-            trajectoryStack: value.trajectoryStack..add(newNode),
-            currentTrajectoryState: (fromStart: true, progress: 0.0),
+            trajectoryStack: value.trajectoryStack.push(newNode),
             relativeCursorPosition: newNode.position,
           );
-        } else if (value.currentTrajectoryState.progress <= 0.0) {
+        } else if (value.trajectoryStack.progress <= 0.0) {
           // If the progress goes below 0, pop the edge from the stack
-          value = value.copyWith(
-            trajectoryStack: value.trajectoryStack..removeLast(),
-            currentTrajectoryState: (fromStart: true, progress: 0.0),
-          );
+          value = value.copyWith(trajectoryStack: value.trajectoryStack.pop());
         }
       } else if (lastElement is PuzzleNode) {
         // If the last element is a node, we can start a new edge
@@ -144,30 +218,10 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
               in escapeEdge) {
             if (angle >= startAngle && angle < endAngle) {
               // Create a new edge and add it to the trajectory
-              if (value.trajectoryStack.length >= 2 &&
-                  (value.trajectoryStack[value.trajectoryStack.length - 2]
-                              as PuzzleEdge?)
-                          ?.edgeId ==
-                      edgeId) {
+              final edge = value.puzzle.edges[edgeId];
+              if (edge != null) {
                 value = value.copyWith(
-                  trajectoryStack: value.trajectoryStack..removeLast(),
-                  currentTrajectoryState: (
-                    fromStart:
-                        lastElement.id ==
-                        value.puzzle.edges[edgeId]!.endNode.id,
-                    progress: 1.0,
-                  ),
-                );
-              } else {
-                value = value.copyWith(
-                  trajectoryStack: value.trajectoryStack
-                    ..add(value.puzzle.edges[edgeId]!),
-                  currentTrajectoryState: (
-                    fromStart:
-                        lastElement.id ==
-                        value.puzzle.edges[edgeId]!.startNode.id,
-                    progress: 0.0,
-                  ),
+                  trajectoryStack: value.trajectoryStack.moveOnNewEdge(edge),
                 );
               }
               break;
@@ -186,8 +240,7 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         final startNode = value.puzzle.nodes[nodeId];
         value = value.copyWith(
           status: PuzzleStatus.inPuzzle,
-          trajectoryStack: [startNode!],
-          currentTrajectoryState: (fromStart: true, progress: 0.0),
+          trajectoryStack: TrajectoryStack.fromStart(startNode!),
           relativeCursorPosition: startNode.position,
         );
       }
@@ -203,8 +256,7 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       }
       value = value.copyWith(
         status: PuzzleStatus.free,
-        trajectoryStack: [],
-        currentTrajectoryState: (fromStart: true, progress: 0.0),
+        trajectoryStack: TrajectoryStack.empty,
       );
     }
   }

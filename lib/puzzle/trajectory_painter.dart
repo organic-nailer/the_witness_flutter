@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
+import 'package:the_witness_flutter/puzzle/logic/puzzle_state_notifier.dart';
 
 class TrajectoryPainter extends CustomPainter {
-  final List<PuzzleElement> trajectoryStack;
-  final ({bool fromStart, double progress}) currentTrajectoryState;
-  final Map<int, PuzzleNode> nodes;
-  final Map<int, PuzzleEdge> edges;
+  final TrajectoryStack trajectoryStack;
   final Set<int> startNodes;
   final Set<int> endNodes;
   const TrajectoryPainter({
     required this.trajectoryStack,
-    required this.currentTrajectoryState,
-    required this.nodes,
-    required this.edges,
     required this.startNodes,
     required this.endNodes,
   });
@@ -40,17 +35,13 @@ class TrajectoryPainter extends CustomPainter {
     if (trajectoryStack.last is PuzzleEdge) {
       length--;
       final lastEdge = trajectoryStack.last as PuzzleEdge;
-      final inNodePosition =
-          nodes[currentTrajectoryState.fromStart
-                  ? lastEdge.startNode.id
-                  : lastEdge.endNode.id]!
-              .position;
-      final outNodePosition =
-          nodes[currentTrajectoryState.fromStart
-                  ? lastEdge.endNode.id
-                  : lastEdge.startNode.id]!
-              .position;
-      final progress = currentTrajectoryState.progress;
+      final inNodePosition = trajectoryStack.fromStart
+          ? lastEdge.startNode.position
+          : lastEdge.endNode.position;
+      final outNodePosition = trajectoryStack.fromStart
+          ? lastEdge.endNode.position
+          : lastEdge.startNode.position;
+      final progress = trajectoryStack.progress;
       final inOffset = Offset(
         inNodePosition.dx * width,
         inNodePosition.dy * width,
@@ -78,12 +69,12 @@ class TrajectoryPainter extends CustomPainter {
       } else if (element is PuzzleEdge) {
         canvas.drawLine(
           Offset(
-            nodes[element.startNode.id]!.position.dx * width,
-            nodes[element.startNode.id]!.position.dy * width,
+            element.startNode.position.dx * width,
+            element.startNode.position.dy * width,
           ),
           Offset(
-            nodes[element.endNode.id]!.position.dx * width,
-            nodes[element.endNode.id]!.position.dy * width,
+            element.endNode.position.dx * width,
+            element.endNode.position.dy * width,
           ),
           edgePaint,
         );

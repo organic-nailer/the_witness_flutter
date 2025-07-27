@@ -51,12 +51,12 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
     if (currentTrajectory is PuzzleNode) return false;
     final currentEdge = currentTrajectory as PuzzleEdge;
 
-    final outNode = _puzzleStateNotifier.value.currentTrajectoryState.fromStart
+    final outNode = _puzzleStateNotifier.value.trajectoryStack.fromStart
         ? currentEdge.endNode
         : currentEdge.startNode;
 
     final outNodeAlreadyVisited = _puzzleStateNotifier.value.trajectoryStack
-        .any((element) => element is PuzzleNode && element.id == outNode.id);
+        .contains(outNode);
 
     if (!outNodeAlreadyVisited) return false;
 
@@ -154,10 +154,6 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
                               child: CustomPaint(
                                 painter: TrajectoryPainter(
                                   trajectoryStack: puzzleState.trajectoryStack,
-                                  currentTrajectoryState:
-                                      puzzleState.currentTrajectoryState,
-                                  nodes: puzzleState.puzzle.nodes,
-                                  edges: puzzleState.puzzle.edges,
                                   startNodes: puzzleState.puzzle.startNodes,
                                   endNodes: puzzleState.puzzle.endNodes,
                                 ),
@@ -217,8 +213,8 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
                               child: Text(
                                 "Puzzle Status: ${puzzleState.status}\n"
                                         "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
-                                        "Current Trajectory State: ${puzzleState.currentTrajectoryState.fromStart ? 'From Start' : 'From End'}, "
-                                        "Progress: ${puzzleState.currentTrajectoryState.progress.toStringAsFixed(2)}\n"
+                                        "Current Trajectory State: ${puzzleState.trajectoryStack.fromStart ? 'From Start' : 'From End'}, "
+                                        "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
                                         "Cursor Position: ${puzzleState.relativeCursorPosition}\n"
                                     .trim(),
                                 style: TextStyle(
