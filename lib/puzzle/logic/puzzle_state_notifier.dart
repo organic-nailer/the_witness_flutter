@@ -43,7 +43,8 @@ class PuzzleState {
 }
 
 class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
-  PuzzleStateNotifier(Puzzle puzzle)
+  final bool Function(Offset relativePositionCandidate) hitTest;
+  PuzzleStateNotifier(Puzzle puzzle, this.hitTest)
     : super(
         PuzzleState(
           puzzle: puzzle,
@@ -92,29 +93,29 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
           value.currentTrajectoryState.fromStart,
         );
         final movementAlongNVector = movement.dot(nVector);
+
+        final newProgress =
+            (value.currentTrajectoryState.progress +
+                    movementAlongNVector / lastElement.length)
+                .clamp(0.0, 1.0);
+        final newCursorPosition = Offset.lerp(
+          value.currentTrajectoryState.fromStart
+              ? lastElement.startNode.position
+              : lastElement.endNode.position,
+          value.currentTrajectoryState.fromStart
+              ? lastElement.endNode.position
+              : lastElement.startNode.position,
+          newProgress,
+        )!;
+
+        if (hitTest(newCursorPosition)) return;
+
         value = value.copyWith(
           currentTrajectoryState: (
             fromStart: value.currentTrajectoryState.fromStart,
-            progress:
-                (value.currentTrajectoryState.progress +
-                        movementAlongNVector / lastElement.length)
-                    .clamp(0.0, 1.0),
+            progress: newProgress,
           ),
-          relativeCursorPosition: Offset.lerp(
-            value
-                .puzzle
-                .nodes[value.currentTrajectoryState.fromStart
-                    ? lastElement.startNode.id
-                    : lastElement.endNode.id]!
-                .position,
-            value
-                .puzzle
-                .nodes[value.currentTrajectoryState.fromStart
-                    ? lastElement.endNode.id
-                    : lastElement.startNode.id]!
-                .position,
-            value.currentTrajectoryState.progress,
-          ),
+          relativeCursorPosition: newCursorPosition,
         );
         if (value.currentTrajectoryState.progress >= 1.0) {
           // If the progress reaches the end, pop the edge from the stack
@@ -137,33 +138,34 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         // If the last element is a node, we can start a new edge
         final escapeEdge = value.puzzle.escapeEdges[lastElement.id];
         if (escapeEdge != null && escapeEdge.isNotEmpty) {
-          // Find the edge that matches the current direction
+          // Find the edge that matches the jcurrent direction
           final angle = movement.direction;
-          for (var edge in escapeEdge) {
-            if (angle >= edge.start && angle < edge.end) {
+          for (var (edgeId: edgeId, start: startAngle, end: endAngle)
+              in escapeEdge) {
+            if (angle >= startAngle && angle < endAngle) {
               // Create a new edge and add it to the trajectory
               if (value.trajectoryStack.length >= 2 &&
                   (value.trajectoryStack[value.trajectoryStack.length - 2]
                               as PuzzleEdge?)
                           ?.edgeId ==
-                      edge.edgeId) {
+                      edgeId) {
                 value = value.copyWith(
                   trajectoryStack: value.trajectoryStack..removeLast(),
                   currentTrajectoryState: (
                     fromStart:
                         lastElement.id ==
-                        value.puzzle.edges[edge.edgeId]!.endNode.id,
+                        value.puzzle.edges[edgeId]!.endNode.id,
                     progress: 1.0,
                   ),
                 );
               } else {
                 value = value.copyWith(
                   trajectoryStack: value.trajectoryStack
-                    ..add(value.puzzle.edges[edge.edgeId]!),
+                    ..add(value.puzzle.edges[edgeId]!),
                   currentTrajectoryState: (
                     fromStart:
                         lastElement.id ==
-                        value.puzzle.edges[edge.edgeId]!.startNode.id,
+                        value.puzzle.edges[edgeId]!.startNode.id,
                     progress: 0.0,
                   ),
                 );

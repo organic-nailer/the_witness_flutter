@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:the_witness_flutter/component/lockable_listener.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
+import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_state_notifier.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_status.dart';
 import 'package:the_witness_flutter/puzzle/puzzle_painter.dart';
@@ -30,7 +31,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
   @override
   void initState() {
     super.initState();
-    _puzzleStateNotifier = PuzzleStateNotifier(widget.puzzle);
+    _puzzleStateNotifier = PuzzleStateNotifier(widget.puzzle, hitTest);
     _focusNode = FocusNode();
     _lockableListenerController = LockableListenerController();
   }
@@ -41,6 +42,32 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
     _puzzleStateNotifier.dispose();
     _lockableListenerController?.dispose();
     super.dispose();
+  }
+
+  bool hitTest(Offset relativePositionCandidate) {
+    final currentTrajectory =
+        _puzzleStateNotifier.value.trajectoryStack.lastOrNull;
+    if (currentTrajectory == null) return false;
+    if (currentTrajectory is PuzzleNode) return false;
+    final currentEdge = currentTrajectory as PuzzleEdge;
+
+    final outNode = _puzzleStateNotifier.value.currentTrajectoryState.fromStart
+        ? currentEdge.endNode
+        : currentEdge.startNode;
+
+    final outNodeAlreadyVisited = _puzzleStateNotifier.value.trajectoryStack
+        .any((element) => element is PuzzleNode && element.id == outNode.id);
+
+    if (!outNodeAlreadyVisited) return false;
+
+    final outNodeRadius = widget.puzzle.startNodes.contains(outNode.id)
+        ? puzzleSize * 9 / 80 / 2
+        : puzzleSize * 4 / 80 / 2;
+
+    final tipRadius = puzzleSize * 4 / 80 / 2;
+    final distance =
+        (relativePositionCandidate - outNode.position) * puzzleSize;
+    return distance.distance < outNodeRadius + tipRadius;
   }
 
   void _handleKeyEvent(KeyEvent event) {
