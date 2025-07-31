@@ -98,7 +98,7 @@ class _LockableListenerState extends State<LockableListener> {
   }
 
   void _onPointerMoved(PointerLockMoveEvent event) {
-    print('($cursorPosition) pointer moved delta: ${event.delta}');
+    // print('($cursorPosition) pointer moved delta: ${event.delta}');
     if (cursorPosition != null) {
       cursorPosition = cursorPosition! + event.delta;
     }
@@ -117,7 +117,7 @@ class _LockableListenerState extends State<LockableListener> {
   Widget build(BuildContext context) {
     return Listener(
       onPointerDown: (event) {
-        print('($cursorPosition) Pointer down at: ${event.position}');
+        // print('($cursorPosition) Pointer down at: ${event.position}');
         if (widget.controller?.isLocked ?? false) {
           if (widget.onPointerDown != null) {
             widget.onPointerDown!(
@@ -132,7 +132,7 @@ class _LockableListenerState extends State<LockableListener> {
         }
       },
       onPointerMove: (event) {
-        print('($cursorPosition) Pointer moved to: ${event.position}');
+        // print('($cursorPosition) Pointer moved to: ${event.position}');
         if (widget.controller?.isLocked ?? false) {
           return;
         }
@@ -142,7 +142,7 @@ class _LockableListenerState extends State<LockableListener> {
         cursorPosition = event.localPosition;
       },
       onPointerUp: (event) {
-        print('($cursorPosition) Pointer up at: ${event.position}');
+        // print('($cursorPosition) Pointer up at: ${event.position}');
         if (widget.controller?.isLocked ?? false) {
           if (widget.onPointerUp != null) {
             widget.onPointerUp!(
@@ -156,7 +156,7 @@ class _LockableListenerState extends State<LockableListener> {
         }
       },
       onPointerHover: (event) {
-        print('($cursorPosition) Pointer hovered at: ${event.position}');
+        // print('($cursorPosition) Pointer hovered at: ${event.position}');
         if (widget.controller?.isLocked ?? false) {
           return;
         }
@@ -166,7 +166,7 @@ class _LockableListenerState extends State<LockableListener> {
         cursorPosition = event.localPosition;
       },
       onPointerCancel: (event) {
-        print('($cursorPosition)  Pointer cancelled at: ${event.position}');
+        // print('($cursorPosition)  Pointer cancelled at: ${event.position}');
         if (widget.onPointerCancel != null) {
           widget.onPointerCancel!(event);
         }

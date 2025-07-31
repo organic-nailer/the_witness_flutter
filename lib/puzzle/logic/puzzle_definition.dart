@@ -115,15 +115,3 @@ abstract class PuzzleDefinitions {
     endNodes: {0},
   );
 }
-
-final puzzleString = """
-+-----------^
-|        
-+--+  +--+  +
-   |  |  |  |
-+--+--+--+  |
-|     |     |
-+  +--+--+--+
-   |  |  |  
-O--+  +--+--+
-""";

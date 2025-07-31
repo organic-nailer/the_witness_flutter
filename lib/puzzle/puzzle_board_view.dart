@@ -200,7 +200,6 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
                                         ),
                                         width: 48.0,
                                       ),
-                                      borderRadius: BorderRadius.circular(12),
                                     ),
                                   ),
                                 ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:the_witness_flutter/puzzle/logic/definitions/def_string_parser.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_definition.dart';
 import 'package:the_witness_flutter/puzzle/puzzle_board_view.dart';
@@ -21,7 +22,8 @@ class MyApp extends StatelessWidget {
       home: Scaffold(
         appBar: AppBar(title: const Text('The Witness Flutter')),
         body: PuzzleBoardView(
-          puzzle: Puzzle.fromDefinition(PuzzleDefinitions.entry3),
+          // puzzle: Puzzle.fromDefinition(PuzzleDefinitions.entry3),
+          puzzle: DefStringParser.parse(puzzleString),
         ),
       ),
     );
