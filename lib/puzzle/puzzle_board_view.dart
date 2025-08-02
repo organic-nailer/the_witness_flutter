@@ -119,108 +119,122 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
               return ValueListenableBuilder<PuzzleState>(
                 valueListenable: _puzzleStateNotifier,
                 builder: (context, puzzleState, child) {
-                  return KeyboardListener(
-                    focusNode: _focusNode!,
-                    autofocus: true,
-                    onKeyEvent: _handleKeyEvent,
-                    child: LockableListener(
-                      controller: _lockableListenerController!,
-                      onPointerHover: (event) {
-                        _onPointerMoved(event.localPosition, event.delta);
-                      },
-                      onPointerDown: (event) {
-                        _onPointerDown(event.localPosition);
-                      },
-                      onPointerUp: (event) {},
-                      onPointerCancel: (event) {},
-                      onPointerMove: (event) {
-                        _onPointerMoved(event.localPosition, event.delta);
-                      },
-                      child: Container(
-                        color: widget.backgroundColor,
-                        child: Stack(
-                          children: [
-                            Positioned.fill(
-                              child: CustomPaint(
-                                painter: PuzzleCustomPainter(
-                                  puzzle: puzzleState.puzzle,
-                                ),
-                              ),
-                            ),
-                            Positioned.fill(
-                              child: CustomPaint(
-                                painter: TrajectoryPainter(
-                                  trajectoryStack: puzzleState.trajectoryStack,
-                                  startNodes: puzzleState.puzzle.startNodes,
-                                  endNodes: puzzleState.puzzle.endNodes,
-                                ),
-                              ),
-                            ),
-                            if (puzzleState.status != PuzzleStatus.none)
-                              Positioned(
-                                left:
-                                    puzzleState.relativeCursorPosition.dx *
-                                        puzzleSize -
-                                    cursorDiameter / 2,
-                                top:
-                                    puzzleState.relativeCursorPosition.dy *
-                                        puzzleSize -
-                                    cursorDiameter / 2,
-                                child: Container(
-                                  width: cursorDiameter,
-                                  height: cursorDiameter,
-                                  decoration: BoxDecoration(
-                                    color: Colors.black38,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Center(
-                                    child: Container(
-                                      width: cursorDiameter * 0.8,
-                                      height: cursorDiameter * 0.8,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white38,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            if (puzzleState.status != PuzzleStatus.none)
+                  return GestureDetector(
+                    // onTap: () {
+                    //   print('Tapped on puzzle board');
+                    // },
+                    // onTapDown: (details) {
+                    //   print('Tap down at: ${details.localPosition}');
+                    // },
+                    onLongPressStart: (details) {
+                      print('Long press started at: ${details.localPosition}');
+                      _puzzleStateNotifier.togglePuzzleFocus();
+                      _onPointerDown(details.localPosition);
+                    },
+                    child: KeyboardListener(
+                      focusNode: _focusNode!,
+                      autofocus: true,
+                      onKeyEvent: _handleKeyEvent,
+                      child: LockableListener(
+                        controller: _lockableListenerController!,
+                        onPointerHover: (event) {
+                          _onPointerMoved(event.localPosition, event.delta);
+                        },
+                        onPointerDown: (event) {
+                          _onPointerDown(event.localPosition);
+                        },
+                        onPointerUp: (event) {},
+                        onPointerCancel: (event) {},
+                        onPointerMove: (event) {
+                          _onPointerMoved(event.localPosition, event.delta);
+                        },
+                        child: Container(
+                          color: widget.backgroundColor,
+                          child: Stack(
+                            children: [
                               Positioned.fill(
-                                child: IgnorePointer(
+                                child: CustomPaint(
+                                  painter: PuzzleCustomPainter(
+                                    puzzle: puzzleState.puzzle,
+                                  ),
+                                ),
+                              ),
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: TrajectoryPainter(
+                                    trajectoryStack:
+                                        puzzleState.trajectoryStack,
+                                    startNodes: puzzleState.puzzle.startNodes,
+                                    endNodes: puzzleState.puzzle.endNodes,
+                                  ),
+                                ),
+                              ),
+                              if (puzzleState.status != PuzzleStatus.none)
+                                Positioned(
+                                  left:
+                                      puzzleState.relativeCursorPosition.dx *
+                                          puzzleSize -
+                                      cursorDiameter / 2,
+                                  top:
+                                      puzzleState.relativeCursorPosition.dy *
+                                          puzzleSize -
+                                      cursorDiameter / 2,
                                   child: Container(
-                                    width: 200,
-                                    height: 200,
+                                    width: cursorDiameter,
+                                    height: cursorDiameter,
                                     decoration: BoxDecoration(
-                                      // 背景色は指定しない（またはColors.transparent）
-                                      // これにより下のウィジェットが透けて見える
-                                      border: Border.all(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.5,
+                                      color: Colors.black38,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Center(
+                                      child: Container(
+                                        width: cursorDiameter * 0.8,
+                                        height: cursorDiameter * 0.8,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white38,
+                                          shape: BoxShape.circle,
                                         ),
-                                        width: 48.0,
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            Align(
-                              alignment: Alignment.bottomLeft,
-                              child: Text(
-                                "Puzzle Status: ${puzzleState.status}\n"
-                                        "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
-                                        "Current Trajectory State: ${puzzleState.trajectoryStack.fromStart ? 'From Start' : 'From End'}, "
-                                        "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
-                                        "Cursor Position: ${puzzleState.relativeCursorPosition}\n"
-                                    .trim(),
-                                style: TextStyle(
-                                  color: Colors.black87,
-                                  fontSize: 16,
-                                  backgroundColor: Colors.white70,
+                              if (puzzleState.status != PuzzleStatus.none)
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      width: 200,
+                                      height: 200,
+                                      decoration: BoxDecoration(
+                                        // 背景色は指定しない（またはColors.transparent）
+                                        // これにより下のウィジェットが透けて見える
+                                        border: Border.all(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.5,
+                                          ),
+                                          width: 48.0,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Align(
+                                alignment: Alignment.bottomLeft,
+                                child: Text(
+                                  "Puzzle Status: ${puzzleState.status}\n"
+                                          "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
+                                          "Current Trajectory State: ${puzzleState.trajectoryStack.fromStart ? 'From Start' : 'From End'}, "
+                                          "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
+                                          "Cursor Position: ${puzzleState.relativeCursorPosition}\n"
+                                      .trim(),
+                                  style: TextStyle(
+                                    color: Colors.black87,
+                                    fontSize: 16,
+                                    backgroundColor: Colors.white70,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
