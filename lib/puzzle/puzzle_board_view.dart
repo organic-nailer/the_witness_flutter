@@ -6,7 +6,6 @@ import 'package:the_witness_flutter/puzzle/logic/puzzle_status.dart';
 import 'package:the_witness_flutter/puzzle/puzzle_field.dart';
 import 'package:the_witness_flutter/puzzle/puzzle_painter.dart';
 import 'package:the_witness_flutter/puzzle/trajectory_painter.dart';
-import 'package:the_witness_flutter/util.dart';
 
 abstract class PuzzleBoardInterface {
   void handlePointerDown(Offset localPosition);

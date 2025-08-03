@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
-import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 
 class PuzzleCustomPainter extends CustomPainter {
   final Puzzle puzzle;
