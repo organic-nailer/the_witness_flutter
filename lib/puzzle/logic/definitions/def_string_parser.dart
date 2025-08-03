@@ -110,7 +110,7 @@ class DefStringParser {
               position + Offset(horizontalOffset, verticalOffset),
             );
             edges[edges.length] = PuzzleEdge(
-              nodes.length,
+              edges.length,
               nodes[nodeId]!,
               nodes[endNodeId]!,
             );
@@ -121,7 +121,7 @@ class DefStringParser {
               position + Offset(0, -offsetSize),
             );
             edges[edges.length] = PuzzleEdge(
-              nodes.length,
+              edges.length,
               nodes[nodeId]!,
               nodes[endNodeId]!,
             );
@@ -132,7 +132,7 @@ class DefStringParser {
               position + Offset(0, offsetSize),
             );
             edges[edges.length] = PuzzleEdge(
-              nodes.length,
+              edges.length,
               nodes[nodeId]!,
               nodes[endNodeId]!,
             );
@@ -143,7 +143,7 @@ class DefStringParser {
               position + Offset(offsetSize, 0),
             );
             edges[edges.length] = PuzzleEdge(
-              nodes.length,
+              edges.length,
               nodes[nodeId]!,
               nodes[endNodeId]!,
             );
@@ -154,7 +154,7 @@ class DefStringParser {
               position + Offset(-offsetSize, 0),
             );
             edges[edges.length] = PuzzleEdge(
-              nodes.length,
+              edges.length,
               nodes[nodeId]!,
               nodes[endNodeId]!,
             );

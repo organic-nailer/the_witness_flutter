@@ -3,6 +3,7 @@ import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_checker.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_status.dart';
+import 'package:the_witness_flutter/puzzle/logic/trajectory_stack.dart';
 import 'package:the_witness_flutter/util.dart';
 
 class PuzzleState {
@@ -10,14 +11,14 @@ class PuzzleState {
   final PuzzleStatus status;
   final TrajectoryStack trajectoryStack;
   final bool isSolved;
-  final Offset relativeCursorPosition;
+  final Offset cursorPosition;
 
   const PuzzleState({
     required this.puzzle,
     required this.status,
     required this.trajectoryStack,
     required this.isSolved,
-    required this.relativeCursorPosition,
+    required this.cursorPosition,
   });
 
   PuzzleState copyWith({
@@ -25,149 +26,41 @@ class PuzzleState {
     PuzzleStatus? status,
     TrajectoryStack? trajectoryStack,
     bool? isSolved,
-    Offset? relativeCursorPosition,
+    Offset? cursorPosition,
   }) {
     return PuzzleState(
       puzzle: puzzle ?? this.puzzle,
       status: status ?? this.status,
       trajectoryStack: trajectoryStack ?? this.trajectoryStack,
       isSolved: isSolved ?? this.isSolved,
-      relativeCursorPosition:
-          relativeCursorPosition ?? this.relativeCursorPosition,
+      cursorPosition: cursorPosition ?? this.cursorPosition,
     );
-  }
-}
-
-class TrajectoryStack {
-  final List<PuzzleElement> stack;
-  final bool fromStart;
-  final double progress;
-
-  const TrajectoryStack({
-    required this.stack,
-    required this.fromStart,
-    required this.progress,
-  });
-
-  static const TrajectoryStack empty = TrajectoryStack(
-    stack: [],
-    fromStart: true,
-    progress: 0.0,
-  );
-
-  TrajectoryStack.fromStart(PuzzleNode startNode)
-    : stack = [startNode],
-      fromStart = true,
-      progress = 0.0;
-
-  PuzzleElement get last => stack.last;
-  PuzzleElement? get lastOrNull => stack.lastOrNull;
-
-  TrajectoryStack updateProgress(double newProgress) {
-    if (newProgress < 0.0 || newProgress > 1.0) {
-      throw ArgumentError('Progress must be between 0.0 and 1.0');
-    }
-    return TrajectoryStack(
-      stack: stack,
-      fromStart: fromStart,
-      progress: newProgress,
-    );
-  }
-
-  TrajectoryStack push(PuzzleElement element) {
-    return TrajectoryStack(
-      stack: [...stack, element],
-      fromStart: true,
-      progress: 0.0,
-    );
-  }
-
-  TrajectoryStack pop() {
-    if (stack.isEmpty) return this;
-    return TrajectoryStack(
-      stack: stack.sublist(0, stack.length - 1),
-      fromStart: true,
-      progress: 0.0,
-    );
-  }
-
-  TrajectoryStack moveOnNewEdge(PuzzleEdge edge) {
-    assert(
-      stack.isNotEmpty && stack.last is PuzzleNode,
-      'Last element must be a PuzzleNode to start a new edge',
-    );
-
-    if (stack.length >= 2 &&
-        (stack[stack.length - 2] as PuzzleEdge?)?.edgeId == edge.edgeId) {
-      // 新しいEdgeと直前のEdgeが同じ場合は戻っているので、
-      // 直前のEdgeを削除して進行方向を反転させる
-      return TrajectoryStack(
-        stack: stack.sublist(0, stack.length - 1),
-        fromStart: edge.endNode.id == (stack.last as PuzzleNode).id,
-        progress: 1.0,
-      );
-    } else {
-      return TrajectoryStack(
-        stack: [...stack, edge],
-        fromStart: edge.startNode.id == (stack.last as PuzzleNode).id,
-        progress: 0.0,
-      );
-    }
-  }
-
-  bool contains(PuzzleElement element) {
-    return stack.contains(element);
-  }
-
-  bool get isEmpty => stack.isEmpty;
-  bool get isNotEmpty => stack.isNotEmpty;
-  int get length => stack.length;
-
-  PuzzleElement operator [](int index) {
-    return stack[index];
   }
 }
 
 class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
   final bool Function(Offset relativePositionCandidate) hitTest;
-  PuzzleStateNotifier(Puzzle puzzle, this.hitTest)
-    : super(
+  final void Function(Offset nodePosition) onPuzzleStarted;
+  final void Function() onPuzzleReleased;
+  PuzzleStateNotifier(
+    Puzzle puzzle,
+    this.hitTest,
+    this.onPuzzleStarted,
+    this.onPuzzleReleased,
+  ) : super(
         PuzzleState(
           puzzle: puzzle,
-          status: PuzzleStatus.none,
+          status: PuzzleStatus.free,
           trajectoryStack: TrajectoryStack.empty,
           isSolved: false,
-          relativeCursorPosition: Offset.zero,
+          cursorPosition: Offset.zero,
         ),
       );
 
   Puzzle get puzzle => value.puzzle;
 
-  void togglePuzzleFocus() {
-    switch (value.status) {
-      case PuzzleStatus.none:
-        value = value.copyWith(status: PuzzleStatus.free);
-      default:
-        {
-          value = value.copyWith(status: PuzzleStatus.none);
-          if (!value.isSolved) {
-            value = value.copyWith(trajectoryStack: TrajectoryStack.empty);
-          }
-        }
-    }
-  }
-
-  void onMoveCursor(Offset relativePosition, Offset relativeDelta) {
-    if (value.status == PuzzleStatus.none) {
-      value = value.copyWith(relativeCursorPosition: relativePosition);
-      return;
-    }
-    if (value.status == PuzzleStatus.free ||
-        value.status == PuzzleStatus.cleared) {
-      value = value.copyWith(
-        relativeCursorPosition: value.relativeCursorPosition + relativeDelta,
-      );
-    }
+  Offset? onMoveCursor(Offset relativePosition, Offset relativeDelta) {
+    Offset resolvedCursor = value.cursorPosition;
     if (value.status == PuzzleStatus.inPuzzle) {
       final movement = relativeDelta;
       final lastElement = value.trajectoryStack.lastOrNull;
@@ -190,12 +83,13 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
           newProgress,
         )!;
 
-        if (hitTest(newCursorPosition)) return;
+        if (hitTest(newCursorPosition)) return resolvedCursor;
 
         value = value.copyWith(
           trajectoryStack: value.trajectoryStack.updateProgress(newProgress),
-          relativeCursorPosition: newCursorPosition,
+          cursorPosition: newCursorPosition,
         );
+        resolvedCursor = newCursorPosition;
         if (value.trajectoryStack.progress >= 1.0) {
           // If the progress reaches the end, pop the edge from the stack
           final newNode = value.trajectoryStack.fromStart
@@ -203,8 +97,9 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
               : lastElement.startNode;
           value = value.copyWith(
             trajectoryStack: value.trajectoryStack.push(newNode),
-            relativeCursorPosition: newNode.position,
+            cursorPosition: newNode.position,
           );
+          resolvedCursor = newNode.position;
         } else if (value.trajectoryStack.progress <= 0.0) {
           // If the progress goes below 0, pop the edge from the stack
           value = value.copyWith(trajectoryStack: value.trajectoryStack.pop());
@@ -231,10 +126,10 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         }
       }
     }
+    return resolvedCursor;
   }
 
   void onClick(int? nodeId) {
-    if (value.status == PuzzleStatus.none) return;
     if (value.status == PuzzleStatus.free ||
         value.status == PuzzleStatus.cleared) {
       if (nodeId != null) {
@@ -242,8 +137,9 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         value = value.copyWith(
           status: PuzzleStatus.inPuzzle,
           trajectoryStack: TrajectoryStack.fromStart(startNode!),
-          relativeCursorPosition: startNode.position,
+          cursorPosition: startNode.position,
         );
+        onPuzzleStarted(startNode.position);
       }
       return;
     }
@@ -259,9 +155,17 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
             status: PuzzleStatus.cleared,
             isSolved: isSolved,
           );
+          onPuzzleReleased();
           return;
         }
       }
+      freePuzzle();
+      onPuzzleReleased();
+    }
+  }
+
+  void freePuzzle() {
+    if (value.status == PuzzleStatus.inPuzzle) {
       value = value.copyWith(
         status: PuzzleStatus.free,
         trajectoryStack: TrajectoryStack.empty,

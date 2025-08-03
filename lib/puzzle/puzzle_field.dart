@@ -1,0 +1,302 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:the_witness_flutter/component/lockable_listener.dart';
+import 'package:the_witness_flutter/puzzle/cursor_strategy.dart';
+import 'package:the_witness_flutter/puzzle/puzzle_board_view.dart';
+import 'package:the_witness_flutter/util.dart';
+
+enum PuzzleInteractionType { keyMouse, touch }
+
+enum PuzzleFieldStatus { inactive, activeFree, activePuzzle }
+
+sealed class PuzzleStateData {}
+
+class StartPuzzle extends PuzzleStateData {
+  final Offset startPosition;
+
+  StartPuzzle(this.startPosition);
+}
+
+class EndPuzzle extends PuzzleStateData {
+  final bool isCompleted;
+
+  EndPuzzle(this.isCompleted);
+}
+
+abstract class PuzzleFieldInterface {
+  void registerBoard(PuzzleBoardInterface board);
+  void unregisterBoard(PuzzleBoardInterface board);
+  RenderObject? get renderObject;
+  void updatePuzzleState(PuzzleBoardInterface board, PuzzleStateData data);
+}
+
+class PuzzleFieldInteractor extends InheritedWidget {
+  final PuzzleFieldState? _state;
+
+  const PuzzleFieldInteractor(this._state, {super.key, required super.child})
+    : super();
+
+  @override
+  bool updateShouldNotify(PuzzleFieldInteractor oldWidget) {
+    return true;
+  }
+
+  static PuzzleFieldInterface? maybeOf(
+    BuildContext context, {
+    bool listen = true,
+  }) {
+    return listen
+        ? context
+              .dependOnInheritedWidgetOfExactType<PuzzleFieldInteractor>()
+              ?._state
+        : context
+              .findAncestorWidgetOfExactType<PuzzleFieldInteractor>()
+              ?._state;
+  }
+}
+
+class PuzzleField extends StatefulWidget {
+  final Widget? child;
+  const PuzzleField({super.key, this.child});
+
+  @override
+  State<PuzzleField> createState() => PuzzleFieldState();
+}
+
+typedef PuzzleFieldCursorDownListener = void Function(Offset localPosition);
+
+class PuzzleFieldState extends State<PuzzleField>
+    implements PuzzleFieldInterface {
+  late final FocusNode _focusNode;
+  PuzzleFieldStatus status = PuzzleFieldStatus.inactive;
+  PuzzleInteractionType interactionType = PuzzleInteractionType.touch;
+  Offset? cursorPosition;
+
+  LockableListenerController? _lockableListenerController;
+  CursorStrategy cursorStrategy = InactiveCursorStrategy();
+  PuzzleBoardInterface? _targetBoard;
+
+  final Set<PuzzleBoardInterface> _registeredBoards = {};
+
+  @override
+  void registerBoard(PuzzleBoardInterface board) {
+    _registeredBoards.add(board);
+  }
+
+  @override
+  void unregisterBoard(PuzzleBoardInterface board) {
+    _registeredBoards.remove(board);
+  }
+
+  @override
+  RenderObject? get renderObject {
+    return context.findRenderObject();
+  }
+
+  @override
+  void updatePuzzleState(PuzzleBoardInterface board, PuzzleStateData data) {
+    if (data is StartPuzzle) {
+      assert(status == PuzzleFieldStatus.activeFree);
+      final renderBox = board.renderObject as RenderBox;
+      final matrix = context.findRenderObject()!.getTransformTo(renderBox);
+      print('Start puzzle at: ${data.startPosition}');
+      final inv = Matrix4.inverted(matrix);
+      setState(() {
+        cursorPosition = inv.transformOffset(data.startPosition);
+        status = PuzzleFieldStatus.activePuzzle;
+        cursorStrategy = PuzzleMoveCursorStrategy(board, this);
+        _targetBoard = board;
+      });
+      return; // Stop after the first board that handles the click
+    } else if (data is EndPuzzle) {
+      print('End puzzle with completion status: ${data.isCompleted}');
+      if (data.isCompleted) {
+        // Handle completion logic
+        print('Puzzle completed successfully!');
+      } else {
+        // Handle incomplete logic
+        print('Puzzle was not completed.');
+        _targetBoard?.freePuzzleStack();
+      }
+      setState(() {
+        status = PuzzleFieldStatus.activeFree;
+        cursorStrategy = FreeCursorStrategy();
+        _targetBoard = null;
+      });
+      // Handle end puzzle logic
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode = FocusNode();
+    _lockableListenerController = LockableListenerController();
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _lockableListenerController?.dispose();
+    super.dispose();
+  }
+
+  void _handleKeyEvent(KeyEvent event) {
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.space) {
+      if (status == PuzzleFieldStatus.inactive) {
+        setState(() {
+          status = PuzzleFieldStatus.activeFree;
+          interactionType = PuzzleInteractionType.keyMouse;
+          cursorStrategy = FreeCursorStrategy();
+        });
+        _lockableListenerController?.startLock();
+        return;
+      }
+
+      if (status == PuzzleFieldStatus.activeFree) {
+        setState(() {
+          status = PuzzleFieldStatus.inactive;
+          interactionType = PuzzleInteractionType.keyMouse;
+          cursorStrategy = InactiveCursorStrategy();
+        });
+        _lockableListenerController?.stopLock();
+        return;
+      }
+
+      if (status == PuzzleFieldStatus.activePuzzle) {
+        setState(() {
+          status = PuzzleFieldStatus.activeFree;
+          interactionType = PuzzleInteractionType.keyMouse;
+          cursorStrategy = FreeCursorStrategy();
+          _targetBoard?.freePuzzleStack();
+          _targetBoard = null;
+        });
+
+        return;
+      }
+    }
+  }
+
+  void _onPointerMoved(Offset position, Offset delta) {
+    setState(() {
+      cursorPosition = cursorStrategy.handleCursorMove(
+        cursorPosition ?? Offset.zero,
+        position,
+        delta,
+      );
+    });
+  }
+
+  void _onPointerDown() {
+    if (status == PuzzleFieldStatus.inactive) return;
+    if (cursorPosition == null) return;
+    for (var board in _registeredBoards) {
+      final renderBox = board.renderObject as RenderBox;
+      final matrix = context.findRenderObject()!.getTransformTo(renderBox);
+      final offset = matrix.transformOffset(cursorPosition!);
+      if (offset.dx < 0 ||
+          offset.dy < 0 ||
+          offset.dx > renderBox.size.width ||
+          offset.dy > renderBox.size.height) {
+        continue; // Ignore clicks outside the target area
+      }
+      board.handlePointerDown(offset);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    double cursorDiameter = 48.0;
+    bool isActive = status != PuzzleFieldStatus.inactive;
+    return PuzzleFieldInteractor(
+      this,
+      child: GestureDetector(
+        onLongPressStart: (details) {
+          print("Long press started at: ${details.localPosition}");
+        },
+        child: KeyboardListener(
+          focusNode: _focusNode,
+          autofocus: true,
+          onKeyEvent: _handleKeyEvent,
+          child: LockableListener(
+            controller: _lockableListenerController!,
+            onPointerHover: (event) {
+              _onPointerMoved(event.localPosition, event.delta);
+            },
+            onPointerDown: (event) {
+              print('Pointer down at: $cursorPosition in PuzzleField');
+              _onPointerDown();
+            },
+            onPointerUp: (event) {},
+            onPointerCancel: (event) {},
+            onPointerMove: (event) {
+              _onPointerMoved(event.localPosition, event.delta);
+            },
+            child: ColoredBox(
+              color: Colors.teal.shade100,
+              child: Stack(
+                children: [
+                  if (widget.child != null) widget.child!,
+                  if (isActive)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: Container(
+                          width: 200,
+                          height: 200,
+                          decoration: BoxDecoration(
+                            // 背景色は指定しない（またはColors.transparent）
+                            // これにより下のウィジェットが透けて見える
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.5),
+                              width: 48.0,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (isActive && cursorPosition != null)
+                    Positioned(
+                      left: cursorPosition!.dx - cursorDiameter / 2,
+                      top: cursorPosition!.dy - cursorDiameter / 2,
+                      child: Container(
+                        width: cursorDiameter,
+                        height: cursorDiameter,
+                        decoration: BoxDecoration(
+                          color: Colors.black38,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Center(
+                          child: Container(
+                            width: cursorDiameter * 0.8,
+                            height: cursorDiameter * 0.8,
+                            decoration: BoxDecoration(
+                              color: Colors.white38,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: 0,
+                    bottom: 0,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8.0),
+                      child: Text(
+                        'Interaction: ${interactionType.toString().split('.').last}\n'
+                        'Cursor Position: ${cursorPosition?.toString() ?? "N/A"}'
+                        '\nCursor Strategy: ${cursorStrategy.runtimeType.toString()}'
+                        '\nRegistered Boards: ${_registeredBoards.length}',
+                        style: TextStyle(color: Colors.black54),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

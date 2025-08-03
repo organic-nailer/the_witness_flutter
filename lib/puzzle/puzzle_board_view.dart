@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:the_witness_flutter/component/lockable_listener.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_state_notifier.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_status.dart';
+import 'package:the_witness_flutter/puzzle/puzzle_field.dart';
 import 'package:the_witness_flutter/puzzle/puzzle_painter.dart';
 import 'package:the_witness_flutter/puzzle/trajectory_painter.dart';
+import 'package:the_witness_flutter/util.dart';
+
+abstract class PuzzleBoardInterface {
+  void handlePointerDown(Offset localPosition);
+  Offset? handlePointerMoved(Offset localDelta);
+  void freePuzzleStack();
+
+  RenderObject? get renderObject;
+}
 
 class PuzzleBoardView extends StatefulWidget {
   final Puzzle puzzle;
@@ -22,25 +30,51 @@ class PuzzleBoardView extends StatefulWidget {
   State<PuzzleBoardView> createState() => _PuzzleBoardViewState();
 }
 
-class _PuzzleBoardViewState extends State<PuzzleBoardView> {
+class _PuzzleBoardViewState extends State<PuzzleBoardView>
+    implements PuzzleBoardInterface {
   late final PuzzleStateNotifier _puzzleStateNotifier;
   FocusNode? _focusNode;
-  LockableListenerController? _lockableListenerController;
   double puzzleSize = 0.0;
+
+  PuzzleFieldInterface? get _puzzleFieldState {
+    return PuzzleFieldInteractor.maybeOf(context, listen: true);
+  }
 
   @override
   void initState() {
     super.initState();
-    _puzzleStateNotifier = PuzzleStateNotifier(widget.puzzle, hitTest);
+    _puzzleStateNotifier = PuzzleStateNotifier(
+      widget.puzzle,
+      hitTest,
+      (nodePosition) {
+        _puzzleFieldState?.updatePuzzleState(
+          this,
+          StartPuzzle(nodePosition * puzzleSize),
+        );
+      },
+      () {
+        _puzzleFieldState?.updatePuzzleState(
+          this,
+          EndPuzzle(_puzzleStateNotifier.value.isSolved),
+        );
+      },
+    );
     _focusNode = FocusNode();
-    _lockableListenerController = LockableListenerController();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _puzzleFieldState?.registerBoard(this);
+    });
   }
 
   @override
   void dispose() {
     _focusNode?.dispose();
     _puzzleStateNotifier.dispose();
-    _lockableListenerController?.dispose();
+    _puzzleFieldState?.unregisterBoard(this);
     super.dispose();
   }
 
@@ -70,35 +104,45 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
     return distance.distance < outNodeRadius + tipRadius;
   }
 
-  void _handleKeyEvent(KeyEvent event) {
-    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.space) {
-      // TODO: ここにあるのは違和感
-      if (_puzzleStateNotifier.value.status == PuzzleStatus.none) {
-        _lockableListenerController?.startLock();
-      } else {
-        _lockableListenerController?.stopLock();
-      }
-      _puzzleStateNotifier.togglePuzzleFocus();
-    }
+  @override
+  RenderObject? get renderObject {
+    return context.findRenderObject();
   }
 
-  void _onPointerMoved(Offset position, Offset delta) {
-    _puzzleStateNotifier.onMoveCursor(
-      position / puzzleSize,
-      delta / puzzleSize,
+  @override
+  Offset? handlePointerMoved(Offset localDelta) {
+    print('Pointer moved by: $localDelta in PuzzleBoardView');
+    final result = _puzzleStateNotifier.onMoveCursor(
+      Offset.zero, // relativePosition is not used here
+      localDelta / puzzleSize,
     );
+    if (result != null) {
+      print("Cursor position updated to: $result (${result * puzzleSize})");
+      return result * puzzleSize; // Convert back to absolute position
+    }
+    return null; // No cursor position update
   }
 
-  void _onPointerDown(Offset position) {
-    print('Pointer down at: $position');
+  @override
+  void handlePointerDown(Offset localPosition) {
+    print('Pointer down at: $localPosition in PuzzleBoardView');
+
+    // start node check
     for (var startNodeId in widget.puzzle.startNodes) {
       final startNode = widget.puzzle.nodes[startNodeId]!;
-      final distance =
-          (_puzzleStateNotifier.value.relativeCursorPosition -
-              startNode.position) *
-          puzzleSize;
+      final distance = localPosition - startNode.position * puzzleSize;
       if (distance.distance < puzzleSize * 9 / 80 / 2) {
         _puzzleStateNotifier.onClick(startNodeId);
+        return;
+      }
+    }
+
+    // end node check
+    if (_puzzleStateNotifier.value.status == PuzzleStatus.inPuzzle) {
+      final currentElement =
+          _puzzleStateNotifier.value.trajectoryStack.lastOrNull;
+      if (currentElement is PuzzleNode) {
+        _puzzleStateNotifier.onClick(currentElement.id);
         return;
       }
     }
@@ -106,144 +150,61 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView> {
   }
 
   @override
+  void freePuzzleStack() {
+    _puzzleStateNotifier.freePuzzle();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final cursorDiameter = puzzleSize / 25;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32.0),
-        child: AspectRatio(
-          aspectRatio: 1.0,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              puzzleSize = constraints.biggest.width;
-              return ValueListenableBuilder<PuzzleState>(
-                valueListenable: _puzzleStateNotifier,
-                builder: (context, puzzleState, child) {
-                  return GestureDetector(
-                    // onTap: () {
-                    //   print('Tapped on puzzle board');
-                    // },
-                    // onTapDown: (details) {
-                    //   print('Tap down at: ${details.localPosition}');
-                    // },
-                    onLongPressStart: (details) {
-                      print('Long press started at: ${details.localPosition}');
-                      _puzzleStateNotifier.togglePuzzleFocus();
-                      _onPointerDown(details.localPosition);
-                    },
-                    child: KeyboardListener(
-                      focusNode: _focusNode!,
-                      autofocus: true,
-                      onKeyEvent: _handleKeyEvent,
-                      child: LockableListener(
-                        controller: _lockableListenerController!,
-                        onPointerHover: (event) {
-                          _onPointerMoved(event.localPosition, event.delta);
-                        },
-                        onPointerDown: (event) {
-                          _onPointerDown(event.localPosition);
-                        },
-                        onPointerUp: (event) {},
-                        onPointerCancel: (event) {},
-                        onPointerMove: (event) {
-                          _onPointerMoved(event.localPosition, event.delta);
-                        },
-                        child: Container(
-                          color: widget.backgroundColor,
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                child: CustomPaint(
-                                  painter: PuzzleCustomPainter(
-                                    puzzle: puzzleState.puzzle,
-                                  ),
-                                ),
-                              ),
-                              Positioned.fill(
-                                child: CustomPaint(
-                                  painter: TrajectoryPainter(
-                                    trajectoryStack:
-                                        puzzleState.trajectoryStack,
-                                    startNodes: puzzleState.puzzle.startNodes,
-                                    endNodes: puzzleState.puzzle.endNodes,
-                                  ),
-                                ),
-                              ),
-                              if (puzzleState.status != PuzzleStatus.none)
-                                Positioned(
-                                  left:
-                                      puzzleState.relativeCursorPosition.dx *
-                                          puzzleSize -
-                                      cursorDiameter / 2,
-                                  top:
-                                      puzzleState.relativeCursorPosition.dy *
-                                          puzzleSize -
-                                      cursorDiameter / 2,
-                                  child: Container(
-                                    width: cursorDiameter,
-                                    height: cursorDiameter,
-                                    decoration: BoxDecoration(
-                                      color: Colors.black38,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Center(
-                                      child: Container(
-                                        width: cursorDiameter * 0.8,
-                                        height: cursorDiameter * 0.8,
-                                        decoration: BoxDecoration(
-                                          color: Colors.white38,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (puzzleState.status != PuzzleStatus.none)
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: Container(
-                                      width: 200,
-                                      height: 200,
-                                      decoration: BoxDecoration(
-                                        // 背景色は指定しない（またはColors.transparent）
-                                        // これにより下のウィジェットが透けて見える
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.5,
-                                          ),
-                                          width: 48.0,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              Align(
-                                alignment: Alignment.bottomLeft,
-                                child: Text(
-                                  "Puzzle Status: ${puzzleState.status}\n"
-                                          "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
-                                          "Current Trajectory State: ${puzzleState.trajectoryStack.fromStart ? 'From Start' : 'From End'}, "
-                                          "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
-                                          "Cursor Position: ${puzzleState.relativeCursorPosition}\n"
-                                      .trim(),
-                                  style: TextStyle(
-                                    color: Colors.black87,
-                                    fontSize: 16,
-                                    backgroundColor: Colors.white70,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+    return AspectRatio(
+      aspectRatio: 1.0,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          puzzleSize = constraints.biggest.width;
+          return ValueListenableBuilder<PuzzleState>(
+            valueListenable: _puzzleStateNotifier,
+            builder: (context, puzzleState, child) {
+              return Container(
+                color: widget.backgroundColor,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: PuzzleCustomPainter(
+                          puzzle: puzzleState.puzzle,
                         ),
                       ),
                     ),
-                  );
-                },
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: TrajectoryPainter(
+                          trajectoryStack: puzzleState.trajectoryStack,
+                          startNodes: puzzleState.puzzle.startNodes,
+                          endNodes: puzzleState.puzzle.endNodes,
+                        ),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Text(
+                        "Puzzle Status: ${puzzleState.status}\n"
+                                "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
+                                "Current Trajectory State: ${puzzleState.trajectoryStack.fromStart ? 'From Start' : 'From End'}, "
+                                "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
+                            .trim(),
+                        style: TextStyle(
+                          color: Colors.black87,
+                          fontSize: 16,
+                          backgroundColor: Colors.white70,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               );
             },
-          ),
-        ),
+          );
+        },
       ),
     );
   }

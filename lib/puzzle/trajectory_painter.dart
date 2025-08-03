@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
-import 'package:the_witness_flutter/puzzle/logic/puzzle_state_notifier.dart';
+import 'package:the_witness_flutter/puzzle/logic/trajectory_stack.dart';
 
 class TrajectoryPainter extends CustomPainter {
   final TrajectoryStack trajectoryStack;

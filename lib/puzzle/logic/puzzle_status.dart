@@ -1,1 +1,1 @@
-enum PuzzleStatus { none, free, inPuzzle, cleared }
+enum PuzzleStatus { free, inPuzzle, cleared }

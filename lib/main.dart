@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:the_witness_flutter/playground.dart';
 import 'package:the_witness_flutter/puzzle/logic/definitions/def_string_parser.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_definition.dart';
@@ -19,13 +20,7 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
       ),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('The Witness Flutter')),
-        body: PuzzleBoardView(
-          // puzzle: Puzzle.fromDefinition(PuzzleDefinitions.entry3),
-          puzzle: DefStringParser.parse(puzzleString),
-        ),
-      ),
+      home: const PlaygroundView(),
     );
   }
 }
