@@ -3,7 +3,13 @@ import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 
 class PuzzleCustomPainter extends CustomPainter {
   final Puzzle puzzle;
-  const PuzzleCustomPainter({required this.puzzle});
+  final double relativeLineWidth;
+  final double relativeStartDiameter;
+  const PuzzleCustomPainter({
+    required this.puzzle,
+    required this.relativeLineWidth,
+    required this.relativeStartDiameter,
+  });
 
   static final backgroundColor = Colors.yellow.shade600;
   static final foregroundColor = Color.alphaBlend(
@@ -15,8 +21,8 @@ class PuzzleCustomPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final width = size.width;
 
-    final startDiameter = width * 9 / 80;
-    final lineWidth = width / 20;
+    final startDiameter = width * relativeStartDiameter;
+    final lineWidth = width * relativeLineWidth;
 
     // 背景
     canvas.drawRect(

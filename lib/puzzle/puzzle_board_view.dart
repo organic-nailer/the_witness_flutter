@@ -39,6 +39,8 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
   late final PuzzleStateNotifier _puzzleStateNotifier;
   FocusNode? _focusNode;
   double puzzleSize = 0.0;
+  double relativeLineWidth = 4.0 / 80;
+  double relativeStartDiameter = 9.0 / 80;
 
   PuzzleFieldInterface? get _puzzleFieldState {
     return PuzzleFieldInteractor.maybeOf(context, listen: true);
@@ -49,7 +51,6 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
     super.initState();
     _puzzleStateNotifier = PuzzleStateNotifier(
       widget.puzzle,
-      hitTest,
       (nodePosition) {
         _puzzleFieldState?.updatePuzzleState(
           this,
@@ -62,6 +63,8 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
           EndPuzzle(_puzzleStateNotifier.value.isSolved),
         );
       },
+      relativeLineWidth,
+      relativeStartDiameter,
     );
     _focusNode = FocusNode();
   }
@@ -141,7 +144,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
       for (var startNodeId in widget.puzzle.startNodes) {
         final startNode = widget.puzzle.nodes[startNodeId]!;
         final distance = localPosition - startNode.position * puzzleSize;
-        if (distance.distance < puzzleSize * 9 / 80 / 2) {
+        if (distance.distance < puzzleSize * relativeStartDiameter / 2) {
           _puzzleStateNotifier.onClick(startNodeId);
           return true;
         }
@@ -167,7 +170,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
       for (var startNodeId in widget.puzzle.startNodes) {
         final startNode = widget.puzzle.nodes[startNodeId]!;
         final distance = localPosition - startNode.position * puzzleSize;
-        if (distance.distance < puzzleSize * 9 / 80 / 2) {
+        if (distance.distance < puzzleSize * relativeStartDiameter / 2) {
           _puzzleStateNotifier.onClick(startNodeId);
           return true;
         }
@@ -200,6 +203,8 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
                       child: CustomPaint(
                         painter: PuzzleCustomPainter(
                           puzzle: puzzleState.puzzle,
+                          relativeLineWidth: relativeLineWidth,
+                          relativeStartDiameter: relativeStartDiameter,
                         ),
                       ),
                     ),

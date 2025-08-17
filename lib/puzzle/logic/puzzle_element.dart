@@ -42,6 +42,14 @@ class PuzzleEdge extends PuzzleElement {
         : (startNode.position - endNode.position) / length;
   }
 
+  PuzzleNode getInNode(bool fromStart) {
+    return fromStart ? startNode : endNode;
+  }
+
+  PuzzleNode getOutNode(bool fromStart) {
+    return fromStart ? endNode : startNode;
+  }
+
   double get length {
     return (endNode.position - startNode.position).distance;
   }

@@ -40,14 +40,16 @@ class PuzzleState {
 }
 
 class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
-  final bool Function(Offset relativePositionCandidate) hitTest;
   final void Function(Offset nodePosition) onPuzzleStarted;
   final void Function() onPuzzleReleased;
+  final double relativeLineWidth;
+  final double relativeStartDiameter;
   PuzzleStateNotifier(
     Puzzle puzzle,
-    this.hitTest,
     this.onPuzzleStarted,
     this.onPuzzleReleased,
+    this.relativeLineWidth,
+    this.relativeStartDiameter,
   ) : super(
         PuzzleState(
           puzzle: puzzle,
@@ -70,10 +72,11 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         final nVector = lastElement.getNVector(value.trajectoryStack.fromStart);
         final movementAlongNVector = movement.dot(nVector);
 
-        final newProgress =
+        double newProgress =
             (value.trajectoryStack.progress +
                     movementAlongNVector / lastElement.length)
                 .clamp(0.0, 1.0);
+        newProgress = _simulateUpdateProgress(newProgress);
         final newCursorPosition = Offset.lerp(
           value.trajectoryStack.fromStart
               ? lastElement.startNode.position
@@ -83,8 +86,6 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
               : lastElement.startNode.position,
           newProgress,
         )!;
-
-        if (hitTest(newCursorPosition)) return resolvedCursor;
 
         value = value.copyWith(
           trajectoryStack: value.trajectoryStack.updateProgress(newProgress),
@@ -128,6 +129,31 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       }
     }
     return resolvedCursor;
+  }
+
+  double _simulateUpdateProgress(double candidateProgress) {
+    final lastElement = value.trajectoryStack.lastOrNull;
+    assert(
+      lastElement is PuzzleEdge,
+      'Last element must be a PuzzleEdge to update progress',
+    );
+    final outNode = (lastElement as PuzzleEdge).getOutNode(
+      value.trajectoryStack.fromStart,
+    );
+    final edgeLength = lastElement.length;
+    double maxProgress;
+    if (value.trajectoryStack.contains(outNode)) {
+      if (value.puzzle.startNodes.contains(outNode.id)) {
+        maxProgress =
+            1.0 -
+            (relativeStartDiameter / 2 + relativeLineWidth / 2) / edgeLength;
+      } else {
+        maxProgress = 1.0 - relativeLineWidth / edgeLength;
+      }
+    } else {
+      maxProgress = 1.0;
+    }
+    return candidateProgress.clamp(0.0, maxProgress);
   }
 
   void onClick(int? nodeId) {
@@ -225,9 +251,11 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         );
         value = value.copyWith(
           trajectoryStack: value.trajectoryStack.updateProgress(
-            value.trajectoryStack.fromStart
-                ? closestPosition
-                : 1 - closestPosition,
+            _simulateUpdateProgress(
+              value.trajectoryStack.fromStart
+                  ? closestPosition
+                  : 1 - closestPosition,
+            ),
           ),
         );
         print("stack: ${value.trajectoryStack}");
@@ -239,22 +267,36 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
           : currentElement.startNode;
       if (closestEdge.startNode.id == forwardNode.id) {
         print("前方のEdge更新: $closestPosition");
-        value = value.copyWith(
-          trajectoryStack: value.trajectoryStack
-              .push(forwardNode)
-              .moveOnNewEdge(closestEdge)
-              .updateProgress(closestPosition),
-        );
+        if (value.trajectoryStack.contains(forwardNode)) {
+          value = value.copyWith(
+            trajectoryStack: value.trajectoryStack.updateProgress(1.0),
+          );
+        } else {
+          value = value.copyWith(
+            trajectoryStack: value.trajectoryStack
+                .push(forwardNode)
+                .moveOnNewEdge(closestEdge)
+                .updateProgress(closestPosition),
+          );
+        }
         print("stack: ${value.trajectoryStack}");
         return;
       } else if (closestEdge.endNode.id == forwardNode.id) {
         print("前方のEdge更新: ${1 - closestPosition}");
-        value = value.copyWith(
-          trajectoryStack: value.trajectoryStack
-              .push(forwardNode)
-              .moveOnNewEdge(closestEdge)
-              .updateProgress(1 - closestPosition),
-        );
+        if (value.trajectoryStack.contains(forwardNode)) {
+          value = value.copyWith(
+            trajectoryStack: value.trajectoryStack.updateProgress(
+              _simulateUpdateProgress(1.0),
+            ),
+          );
+        } else {
+          value = value.copyWith(
+            trajectoryStack: value.trajectoryStack
+                .push(forwardNode)
+                .moveOnNewEdge(closestEdge)
+                .updateProgress(1 - closestPosition),
+          );
+        }
         print("stack: ${value.trajectoryStack}");
         return;
       }
@@ -278,7 +320,9 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         final newStack = value.trajectoryStack.pop().moveOnNewEdge(closestEdge);
         value = value.copyWith(
           trajectoryStack: newStack.updateProgress(
-            newStack.fromStart ? closestPosition : 1 - closestPosition,
+            _simulateUpdateProgress(
+              newStack.fromStart ? closestPosition : 1 - closestPosition,
+            ),
           ),
         );
         print("stack: ${value.trajectoryStack}");
@@ -301,10 +345,16 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         print(
           "Nodeから新しいEdgeへの更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
         );
-        final newStack = value.trajectoryStack.moveOnNewEdge(closestEdge);
         value = value.copyWith(
-          trajectoryStack: newStack.updateProgress(
-            newStack.fromStart ? closestPosition : 1 - closestPosition,
+          trajectoryStack: value.trajectoryStack.moveOnNewEdge(closestEdge),
+        );
+        value = value.copyWith(
+          trajectoryStack: value.trajectoryStack.updateProgress(
+            _simulateUpdateProgress(
+              value.trajectoryStack.fromStart
+                  ? closestPosition
+                  : 1 - closestPosition,
+            ),
           ),
         );
         print("stack: ${value.trajectoryStack}");
