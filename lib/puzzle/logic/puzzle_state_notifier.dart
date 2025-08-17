@@ -3,6 +3,7 @@ import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_checker.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_status.dart';
+import 'package:the_witness_flutter/puzzle/logic/tap_solver.dart';
 import 'package:the_witness_flutter/puzzle/logic/trajectory_stack.dart';
 import 'package:the_witness_flutter/util.dart';
 
@@ -162,6 +163,190 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       freePuzzle();
       onPuzzleReleased();
     }
+  }
+
+  void onTapDown(Offset relativePosition) {
+    // 対象となるEdgeを列挙
+    Set<PuzzleEdge> targetEdges = {};
+    // 既に通ったEdgeを対象とする
+    targetEdges.addAll(value.trajectoryStack.stack.whereType<PuzzleEdge>());
+
+    // 現在地点から自身を含めずに1つ先のEdgeまで対象とする
+    final currentElement = value.trajectoryStack.lastOrNull;
+    if (currentElement == null) return;
+    // final aroundEdges = getAroundEdges(currentElement, 1, {currentElement});
+    // targetEdges.addAll(aroundEdges);
+    if (currentElement is PuzzleNode) {
+      targetEdges.addAll(value.puzzle.connectedEdges[currentElement.id] ?? []);
+    } else if (currentElement is PuzzleEdge) {
+      targetEdges.addAll(
+        value.puzzle.connectedEdges[currentElement.startNode.id] ?? [],
+      );
+      targetEdges.addAll(
+        value.puzzle.connectedEdges[currentElement.endNode.id] ?? [],
+      );
+    }
+
+    // 最も近いEdgeを探す
+    final distanceList = targetEdges.map((edge) {
+      final distance = calculateDistanceSquared(
+        relativePosition,
+        edge.startNode.position,
+        edge.endNode.position,
+      );
+      return (edge, distance);
+    }).toList();
+    distanceList.sort((a, b) => a.$2.$1.compareTo(b.$2.$1));
+    if (distanceList.isEmpty) return;
+    final closestEdge = distanceList.first.$1;
+    final closestPosition = distanceList.first.$2.$2;
+
+    if (value.trajectoryStack.stack.contains(closestEdge)) {
+      // 通り道の場合、そこまで戻る
+      final index = value.trajectoryStack.stack.indexOf(closestEdge);
+      final newStack = value.trajectoryStack.stack.sublist(0, index + 1);
+      final fromStart =
+          (newStack[index - 1] as PuzzleNode).id == closestEdge.startNode.id;
+      value = value.copyWith(
+        trajectoryStack: TrajectoryStack(
+          stack: value.trajectoryStack.stack.sublist(0, index + 1),
+          fromStart: fromStart,
+          progress: fromStart ? closestPosition : 1 - closestPosition,
+        ),
+      );
+      return;
+    }
+
+    if (currentElement is PuzzleEdge) {
+      if (value.trajectoryStack.lastOrNull == closestEdge) {
+        // 同じEdge内の場合
+        print(
+          "Edge内更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
+        );
+        value = value.copyWith(
+          trajectoryStack: value.trajectoryStack.updateProgress(
+            value.trajectoryStack.fromStart
+                ? closestPosition
+                : 1 - closestPosition,
+          ),
+        );
+        print("stack: ${value.trajectoryStack}");
+        return;
+      }
+      // 前方のEdgeの場合
+      final forwardNode = value.trajectoryStack.fromStart
+          ? currentElement.endNode
+          : currentElement.startNode;
+      if (closestEdge.startNode.id == forwardNode.id) {
+        print("前方のEdge更新: $closestPosition");
+        value = value.copyWith(
+          trajectoryStack: value.trajectoryStack
+              .push(forwardNode)
+              .moveOnNewEdge(closestEdge)
+              .updateProgress(closestPosition),
+        );
+        print("stack: ${value.trajectoryStack}");
+        return;
+      } else if (closestEdge.endNode.id == forwardNode.id) {
+        print("前方のEdge更新: ${1 - closestPosition}");
+        value = value.copyWith(
+          trajectoryStack: value.trajectoryStack
+              .push(forwardNode)
+              .moveOnNewEdge(closestEdge)
+              .updateProgress(1 - closestPosition),
+        );
+        print("stack: ${value.trajectoryStack}");
+        return;
+      }
+      // 後方のEdgeの場合
+      if (value.trajectoryStack.contains(closestEdge)) {
+        print(
+          "後方のEdge更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
+        );
+        final newStack = value.trajectoryStack.pop().moveOnNewEdge(closestEdge);
+        value = value.copyWith(
+          trajectoryStack: newStack.updateProgress(
+            newStack.fromStart ? closestPosition : 1 - closestPosition,
+          ),
+        );
+        print("stack: ${value.trajectoryStack}");
+        return;
+      } else {
+        print(
+          "後方のEdge追加: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
+        );
+        final newStack = value.trajectoryStack.pop().moveOnNewEdge(closestEdge);
+        value = value.copyWith(
+          trajectoryStack: newStack.updateProgress(
+            newStack.fromStart ? closestPosition : 1 - closestPosition,
+          ),
+        );
+        print("stack: ${value.trajectoryStack}");
+        return;
+      }
+    } else {
+      if (value.trajectoryStack.contains(closestEdge)) {
+        print(
+          "Nodeから戻る方向への更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
+        );
+        final newStack = value.trajectoryStack.pop();
+        value = value.copyWith(
+          trajectoryStack: newStack.updateProgress(
+            newStack.fromStart ? closestPosition : 1 - closestPosition,
+          ),
+        );
+        print("stack: ${value.trajectoryStack}");
+        return;
+      } else {
+        print(
+          "Nodeから新しいEdgeへの更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
+        );
+        final newStack = value.trajectoryStack.moveOnNewEdge(closestEdge);
+        value = value.copyWith(
+          trajectoryStack: newStack.updateProgress(
+            newStack.fromStart ? closestPosition : 1 - closestPosition,
+          ),
+        );
+        print("stack: ${value.trajectoryStack}");
+        return;
+      }
+    }
+  }
+
+  Set<PuzzleEdge> getAroundEdges(
+    PuzzleElement target,
+    int maxHops,
+    Set<PuzzleElement> excludes,
+  ) {
+    if (maxHops <= 0) return {};
+    if (target is PuzzleNode) {
+      final connectedEdges = value.puzzle.connectedEdges[target.id]?.where(
+        (edge) => !excludes.contains(edge),
+      );
+      return {
+        ...connectedEdges ?? {},
+        ...connectedEdges?.expand(
+              (edge) =>
+                  getAroundEdges(edge, maxHops - 1, {...excludes, target}),
+            ) ??
+            {},
+      };
+    }
+    if (target is PuzzleEdge) {
+      Set<PuzzleNode> connectedNodes = {};
+      if (!excludes.contains(target.startNode)) {
+        connectedNodes.add(target.startNode);
+      }
+      if (!excludes.contains(target.endNode)) {
+        connectedNodes.add(target.endNode);
+      }
+      return {
+        ...connectedNodes.expand(
+          (node) => getAroundEdges(node, maxHops - 1, {...excludes, target}),
+        ),
+      };
+    }
+    return {};
   }
 
   void freePuzzle() {

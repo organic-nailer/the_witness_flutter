@@ -96,18 +96,26 @@ class PuzzleFieldState extends State<PuzzleField>
   @override
   void updatePuzzleState(PuzzleBoardInterface board, PuzzleStateData data) {
     if (data is StartPuzzle) {
-      assert(status == PuzzleFieldStatus.activeFree);
-      final renderBox = board.renderObject as RenderBox;
-      final matrix = context.findRenderObject()!.getTransformTo(renderBox);
-      print('Start puzzle at: ${data.startPosition}');
-      final inv = Matrix4.inverted(matrix);
-      setState(() {
-        cursorPosition = inv.transformOffset(data.startPosition);
-        status = PuzzleFieldStatus.activePuzzle;
-        cursorStrategy = PuzzleMoveCursorStrategy(board, this);
-        _targetBoard = board;
-      });
-      return; // Stop after the first board that handles the click
+      if (interactionType == PuzzleInteractionType.touch) {
+        assert(status == PuzzleFieldStatus.inactive);
+        setState(() {
+          status = PuzzleFieldStatus.activePuzzle;
+          cursorStrategy = FreeCursorStrategy();
+          _targetBoard = board;
+        });
+      } else if (interactionType == PuzzleInteractionType.keyMouse) {
+        assert(status == PuzzleFieldStatus.activeFree);
+        final renderBox = board.renderObject as RenderBox;
+        final matrix = context.findRenderObject()!.getTransformTo(renderBox);
+        print('Start puzzle at: ${data.startPosition}');
+        final inv = Matrix4.inverted(matrix);
+        setState(() {
+          cursorPosition = inv.transformOffset(data.startPosition);
+          status = PuzzleFieldStatus.activePuzzle;
+          cursorStrategy = PuzzleMoveCursorStrategy(board, this);
+          _targetBoard = board;
+        });
+      }
     } else if (data is EndPuzzle) {
       print('End puzzle with completion status: ${data.isCompleted}');
       if (data.isCompleted) {
@@ -177,7 +185,11 @@ class PuzzleFieldState extends State<PuzzleField>
     }
   }
 
-  void _onPointerMoved(Offset position, Offset delta) {
+  void _onPointerMoved(
+    Offset position,
+    Offset delta, {
+    bool isClicking = false,
+  }) {
     setState(() {
       cursorPosition = cursorStrategy.handleCursorMove(
         cursorPosition ?? Offset.zero,
@@ -185,6 +197,28 @@ class PuzzleFieldState extends State<PuzzleField>
         delta,
       );
     });
+    if (interactionType == PuzzleInteractionType.touch &&
+        status == PuzzleFieldStatus.activePuzzle &&
+        isClicking) {
+      if (cursorPosition == null) return;
+      for (var board in _registeredBoards) {
+        final renderBox = board.renderObject as RenderBox;
+        final matrix = context.findRenderObject()!.getTransformTo(renderBox);
+        final offset = matrix.transformOffset(cursorPosition!);
+        if (offset.dx < 0 ||
+            offset.dy < 0 ||
+            offset.dx > renderBox.size.width ||
+            offset.dy > renderBox.size.height) {
+          continue; // Ignore clicks outside the target area
+        }
+        print("hogehoge33");
+        board.handlePointerDown(
+          offset,
+          interactionType == PuzzleInteractionType.keyMouse,
+        );
+        return;
+      }
+    }
   }
 
   void _onPointerDown() {
@@ -200,7 +234,45 @@ class PuzzleFieldState extends State<PuzzleField>
           offset.dy > renderBox.size.height) {
         continue; // Ignore clicks outside the target area
       }
-      board.handlePointerDown(offset);
+      print("hogehoge44");
+      board.handlePointerDown(
+        offset,
+        interactionType == PuzzleInteractionType.keyMouse,
+      );
+      return;
+    }
+    if (interactionType == PuzzleInteractionType.touch &&
+        status == PuzzleFieldStatus.activePuzzle) {
+      // If no board handled the click, reset the interaction
+      setState(() {
+        interactionType = PuzzleInteractionType.touch;
+        cursorStrategy = InactiveCursorStrategy();
+        status = PuzzleFieldStatus.inactive;
+        cursorPosition = null;
+        _targetBoard?.freePuzzleStack();
+        _targetBoard = null;
+      });
+    }
+  }
+
+  void _onLongPress(Offset position) {
+    print('Long press at: $position in PuzzleField');
+    if (status != PuzzleFieldStatus.inactive) return;
+    for (var board in _registeredBoards) {
+      final renderBox = board.renderObject as RenderBox;
+      final matrix = context.findRenderObject()!.getTransformTo(renderBox);
+      final offset = matrix.transformOffset(cursorPosition!);
+      if (offset.dx < 0 ||
+          offset.dy < 0 ||
+          offset.dx > renderBox.size.width ||
+          offset.dy > renderBox.size.height) {
+        continue; // Ignore clicks outside the target area
+      }
+      setState(() {
+        interactionType = PuzzleInteractionType.touch;
+      });
+      print("hogehoge66");
+      board.handlePointerDown(offset, false);
     }
   }
 
@@ -212,7 +284,7 @@ class PuzzleFieldState extends State<PuzzleField>
       this,
       child: GestureDetector(
         onLongPressStart: (details) {
-          print("Long press started at: ${details.localPosition}");
+          _onLongPress(details.localPosition);
         },
         child: KeyboardListener(
           focusNode: _focusNode,
@@ -230,7 +302,11 @@ class PuzzleFieldState extends State<PuzzleField>
             onPointerUp: (event) {},
             onPointerCancel: (event) {},
             onPointerMove: (event) {
-              _onPointerMoved(event.localPosition, event.delta);
+              _onPointerMoved(
+                event.localPosition,
+                event.delta,
+                isClicking: true,
+              );
             },
             child: ColoredBox(
               color: Colors.teal.shade100,
@@ -254,7 +330,9 @@ class PuzzleFieldState extends State<PuzzleField>
                         ),
                       ),
                     ),
-                  if (isActive && cursorPosition != null)
+                  if (interactionType == PuzzleInteractionType.keyMouse &&
+                      isActive &&
+                      cursorPosition != null)
                     Positioned(
                       left: cursorPosition!.dx - cursorDiameter / 2,
                       top: cursorPosition!.dy - cursorDiameter / 2,

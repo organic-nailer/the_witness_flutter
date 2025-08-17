@@ -8,8 +8,13 @@ import 'package:the_witness_flutter/puzzle/puzzle_painter.dart';
 import 'package:the_witness_flutter/puzzle/trajectory_painter.dart';
 
 abstract class PuzzleBoardInterface {
-  void handlePointerDown(Offset localPosition);
-  Offset? handlePointerMoved(Offset localDelta);
+  /// パズルボード上でポインター(マウス)が押されたときの処理
+  bool handlePointerDown(Offset localPosition, bool isMouse);
+
+  /// ポインターが移動したときの処理
+  Offset? handlePointerMoved(Offset localDelta, bool isMouse);
+
+  /// パズルのスタックを解放する
   void freePuzzleStack();
 
   RenderObject? get renderObject;
@@ -109,43 +114,67 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
   }
 
   @override
-  Offset? handlePointerMoved(Offset localDelta) {
+  Offset? handlePointerMoved(Offset localDelta, bool isMouse) {
     print('Pointer moved by: $localDelta in PuzzleBoardView');
-    final result = _puzzleStateNotifier.onMoveCursor(
-      Offset.zero, // relativePosition is not used here
-      localDelta / puzzleSize,
-    );
-    if (result != null) {
-      print("Cursor position updated to: $result (${result * puzzleSize})");
-      return result * puzzleSize; // Convert back to absolute position
+
+    if (isMouse) {
+      final result = _puzzleStateNotifier.onMoveCursor(
+        Offset.zero, // relativePosition is not used here
+        localDelta / puzzleSize,
+      );
+      if (result != null) {
+        print("Cursor position updated to: $result (${result * puzzleSize})");
+        return result * puzzleSize; // Convert back to absolute position
+      }
+      return null; // No cursor position update
+    } else {
+      return null; // No cursor movement for non-mouse input
     }
-    return null; // No cursor position update
   }
 
   @override
-  void handlePointerDown(Offset localPosition) {
+  bool handlePointerDown(Offset localPosition, bool isMouse) {
     print('Pointer down at: $localPosition in PuzzleBoardView');
 
-    // start node check
-    for (var startNodeId in widget.puzzle.startNodes) {
-      final startNode = widget.puzzle.nodes[startNodeId]!;
-      final distance = localPosition - startNode.position * puzzleSize;
-      if (distance.distance < puzzleSize * 9 / 80 / 2) {
-        _puzzleStateNotifier.onClick(startNodeId);
-        return;
+    if (isMouse) {
+      // start node check
+      for (var startNodeId in widget.puzzle.startNodes) {
+        final startNode = widget.puzzle.nodes[startNodeId]!;
+        final distance = localPosition - startNode.position * puzzleSize;
+        if (distance.distance < puzzleSize * 9 / 80 / 2) {
+          _puzzleStateNotifier.onClick(startNodeId);
+          return true;
+        }
       }
-    }
 
-    // end node check
-    if (_puzzleStateNotifier.value.status == PuzzleStatus.inPuzzle) {
-      final currentElement =
-          _puzzleStateNotifier.value.trajectoryStack.lastOrNull;
-      if (currentElement is PuzzleNode) {
-        _puzzleStateNotifier.onClick(currentElement.id);
-        return;
+      // end node check
+      if (_puzzleStateNotifier.value.status == PuzzleStatus.inPuzzle) {
+        final currentElement =
+            _puzzleStateNotifier.value.trajectoryStack.lastOrNull;
+        if (currentElement is PuzzleNode) {
+          _puzzleStateNotifier.onClick(currentElement.id);
+          return true;
+        }
       }
+      _puzzleStateNotifier.onClick(null);
+      return false;
+    } else {
+      if (_puzzleStateNotifier.value.status == PuzzleStatus.inPuzzle) {
+        _puzzleStateNotifier.onTapDown(localPosition / puzzleSize);
+        return true; // Tap was handled@
+      }
+      // start node check
+      for (var startNodeId in widget.puzzle.startNodes) {
+        final startNode = widget.puzzle.nodes[startNodeId]!;
+        final distance = localPosition - startNode.position * puzzleSize;
+        if (distance.distance < puzzleSize * 9 / 80 / 2) {
+          _puzzleStateNotifier.onClick(startNodeId);
+          return true;
+        }
+      }
+      _puzzleStateNotifier.onClick(null);
+      return false;
     }
-    _puzzleStateNotifier.onClick(null);
   }
 
   @override
@@ -188,6 +217,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
                       child: Text(
                         "Puzzle Status: ${puzzleState.status}\n"
                                 "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
+                                "Trajectory Stack: ${puzzleState.trajectoryStack}\n"
                                 "Current Trajectory State: ${puzzleState.trajectoryStack.fromStart ? 'From Start' : 'From End'}, "
                                 "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
                             .trim(),

@@ -88,4 +88,31 @@ class TrajectoryStack {
   PuzzleElement operator [](int index) {
     return stack[index];
   }
+
+  @override
+  String toString() {
+    StringBuffer sb = StringBuffer('TraSt(');
+    for (var i = 0; i < stack.length; i++) {
+      if (stack[i] is PuzzleNode) {
+        sb.write('N${(stack[i] as PuzzleNode).id}');
+      } else if (stack[i] is PuzzleEdge) {
+        final isFromStart =
+            i == 0 ||
+            (stack[i - 1] as PuzzleNode).id ==
+                (stack[i] as PuzzleEdge).startNode.id;
+        if (isFromStart) {
+          sb.write('>E${(stack[i] as PuzzleEdge).edgeId}>');
+        } else {
+          sb.write('<E${(stack[i] as PuzzleEdge).edgeId}<');
+        }
+      } else {
+        sb.write('Unknown');
+      }
+    }
+    if (stack.isNotEmpty && stack.last is PuzzleEdge) {
+      sb.write("p${progress.toStringAsFixed(2)}");
+    }
+    sb.write(')');
+    return sb.toString();
+  }
 }

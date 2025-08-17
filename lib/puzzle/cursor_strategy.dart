@@ -48,7 +48,7 @@ class PuzzleMoveCursorStrategy implements CursorStrategy {
     print(
       "Handling cursor move in PuzzleMoveCursorStrategy with delta: $delta",
     );
-    final result = targetBoard.handlePointerMoved(delta);
+    final result = targetBoard.handlePointerMoved(delta, true);
     if (result != null) {
       final matrix = puzzleFieldState.renderObject?.getTransformTo(
         targetBoard.renderObject,
