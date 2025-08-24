@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:the_witness_flutter/component/lockable_listener.dart';
@@ -391,20 +392,21 @@ class PuzzleFieldState extends State<PuzzleField>
                         ),
                       ),
                     ),
-                  Positioned(
-                    left: 0,
-                    bottom: 0,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        'Interaction: ${interactionType.toString().split('.').last}\n'
-                        'Cursor Position: ${cursorPosition?.toString() ?? "N/A"}'
-                        '\nCursor Strategy: ${cursorStrategy.runtimeType.toString()}'
-                        '\nRegistered Boards: ${_registeredBoards.length}',
-                        style: TextStyle(color: Colors.black54),
+                  if (kDebugMode)
+                    Positioned(
+                      left: 0,
+                      bottom: 0,
+                      child: Padding(
+                        padding: const EdgeInsets.all(8.0),
+                        child: Text(
+                          'Interaction: ${interactionType.toString().split('.').last}\n'
+                          'Cursor Position: ${cursorPosition?.toString() ?? "N/A"}'
+                          '\nCursor Strategy: ${cursorStrategy.runtimeType.toString()}'
+                          '\nRegistered Boards: ${_registeredBoards.length}',
+                          style: TextStyle(color: Colors.black54),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

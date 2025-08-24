@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
@@ -229,22 +230,23 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
                         ),
                       ),
                     ),
-                    Align(
-                      alignment: Alignment.bottomLeft,
-                      child: Text(
-                        "Puzzle Status: ${puzzleState.status}\n"
-                                "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
-                                "Trajectory Stack: ${puzzleState.trajectoryStack}\n"
-                                "Current Trajectory State: ${puzzleState.trajectoryStack.isFromStart ? 'From Start' : 'From End'}, "
-                                "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
-                            .trim(),
-                        style: TextStyle(
-                          color: Colors.black87,
-                          fontSize: 16,
-                          backgroundColor: Colors.white70,
+                    if (kDebugMode)
+                      Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Text(
+                          "Puzzle Status: ${puzzleState.status}\n"
+                                  "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
+                                  "Trajectory Stack: ${puzzleState.trajectoryStack}\n"
+                                  "Current Trajectory State: ${puzzleState.trajectoryStack.isFromStart ? 'From Start' : 'From End'}, "
+                                  "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
+                              .trim(),
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontSize: 16,
+                            backgroundColor: Colors.white70,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               );
