@@ -18,13 +18,15 @@ class _StagePlayScreenState extends State<StagePlayScreen>
   int currentPuzzleIndex = 0;
   late PageController pageController;
   late List<Puzzle> puzzles;
+  late int puzzleCount;
 
   @override
   void initState() {
     super.initState();
+    puzzleCount = PuzzleData.getPuzzleCount(widget.stageIndex);
     pageController = PageController(initialPage: currentPuzzleIndex);
     puzzles = List.generate(
-      PuzzleData.puzzlesPerStage,
+      puzzleCount,
       (index) => PuzzleData.getPuzzle(widget.stageIndex, index),
     );
   }
@@ -45,7 +47,7 @@ class _StagePlayScreenState extends State<StagePlayScreen>
   }
 
   void _nextPuzzle() {
-    if (currentPuzzleIndex < puzzles.length - 1) {
+    if (currentPuzzleIndex < puzzleCount - 1) {
       pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
@@ -58,7 +60,7 @@ class _StagePlayScreenState extends State<StagePlayScreen>
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          '${PuzzleData.getStageName(widget.stageIndex)} - パズル ${currentPuzzleIndex + 1}/${puzzles.length}',
+          '${PuzzleData.getStageName(widget.stageIndex)} - パズル ${currentPuzzleIndex + 1}/$puzzleCount',
         ),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
       ),
@@ -73,7 +75,7 @@ class _StagePlayScreenState extends State<StagePlayScreen>
                     currentPuzzleIndex = index;
                   });
                 },
-                itemCount: puzzles.length,
+                itemCount: puzzleCount,
                 itemBuilder: (context, index) {
                   return Center(
                     child: ConstrainedBox(
@@ -125,7 +127,7 @@ class _StagePlayScreenState extends State<StagePlayScreen>
           ),
           // パズル進行状況
           Row(
-            children: List.generate(puzzles.length, (index) {
+            children: List.generate(puzzleCount, (index) {
               return Container(
                 margin: const EdgeInsets.symmetric(horizontal: 4),
                 width: 12,
@@ -141,7 +143,7 @@ class _StagePlayScreenState extends State<StagePlayScreen>
           ),
           // 次のパズルボタン
           ElevatedButton.icon(
-            onPressed: currentPuzzleIndex < puzzles.length - 1 ? _nextPuzzle : null,
+            onPressed: currentPuzzleIndex < puzzleCount - 1 ? _nextPuzzle : null,
             icon: const Icon(Icons.arrow_forward_ios),
             label: const Text('次のパズル'),
             style: ElevatedButton.styleFrom(

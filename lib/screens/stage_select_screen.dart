@@ -80,7 +80,7 @@ class _StageCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                '${PuzzleData.puzzlesPerStage}個のパズル',
+                '${PuzzleData.getPuzzleCount(stageIndex)}個のパズル',
                 style: TextStyle(
                   fontSize: 14,
                   color: Colors.deepPurple.shade600,
