@@ -1,5 +1,7 @@
 # The Witness Flutter - Claude Development Guide
 
+日本語で会話すること
+
 ## Project Overview
 A Flutter application inspired by The Witness puzzle game. This is a cross-platform mobile/web/desktop app built with Flutter.
 
@@ -48,10 +50,8 @@ linux/                   # Linux-specific code
 - Integration tests can be added in `integration_test/` directory
 
 ## Build & Deploy
-- Debug builds: `flutter run`
-- Release builds: `flutter build <platform>`
-- Web deployment: `flutter build web`
-- Mobile app stores: Follow platform-specific deployment guides
+
+あなたはできないのでやらないでください
 
 ## Code Style
 - Follow Dart/Flutter conventions

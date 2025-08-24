@@ -44,9 +44,11 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
   double puzzleSize = 0.0;
   double relativeLineWidth = 4.0 / 80;
   double relativeStartDiameter = 9.0 / 80;
+  PuzzleFieldInterface? _cachedPuzzleFieldState;
 
   PuzzleFieldInterface? get _puzzleFieldState {
-    return PuzzleFieldInteractor.maybeOf(context, listen: true);
+    return _cachedPuzzleFieldState ??
+        PuzzleFieldInteractor.maybeOf(context, listen: true);
   }
 
   @override
@@ -78,6 +80,10 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _cachedPuzzleFieldState = PuzzleFieldInteractor.maybeOf(
+      context,
+      listen: true,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _puzzleFieldState?.registerBoard(this);
     });
