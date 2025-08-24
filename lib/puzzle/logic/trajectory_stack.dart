@@ -2,76 +2,102 @@ import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 
 class TrajectoryStack {
   final List<PuzzleElement> stack;
-  final bool fromStart;
+  final bool isFromStart;
   final double progress;
 
   const TrajectoryStack({
     required this.stack,
-    required this.fromStart,
+    required this.isFromStart,
     required this.progress,
   });
 
   static const TrajectoryStack empty = TrajectoryStack(
     stack: [],
-    fromStart: true,
+    isFromStart: true,
     progress: 0.0,
   );
 
-  TrajectoryStack.fromStart(PuzzleNode startNode)
+  TrajectoryStack.startsAt(PuzzleNode startNode)
     : stack = [startNode],
-      fromStart = true,
+      isFromStart = true,
       progress = 0.0;
 
   PuzzleElement get last => stack.last;
   PuzzleElement? get lastOrNull => stack.lastOrNull;
 
+  PuzzleEdge? get lastEdge {
+    if (stack.lastOrNull is PuzzleEdge) {
+      return stack.last as PuzzleEdge;
+    }
+    if (stack.length >= 2 && stack[stack.length - 2] is PuzzleEdge) {
+      return stack[stack.length - 2] as PuzzleEdge;
+    }
+    return null;
+  }
+
   TrajectoryStack updateProgress(double newProgress) {
+    assert(
+      stack.isNotEmpty && stack.last is PuzzleEdge,
+      'Last element must be a PuzzleEdge to update progress',
+    );
     if (newProgress < 0.0 || newProgress > 1.0) {
       throw ArgumentError('Progress must be between 0.0 and 1.0');
     }
     return TrajectoryStack(
       stack: stack,
-      fromStart: fromStart,
+      isFromStart: isFromStart,
       progress: newProgress,
     );
   }
 
-  TrajectoryStack push(PuzzleElement element) {
+  TrajectoryStack pushNode(PuzzleNode node) {
     return TrajectoryStack(
-      stack: [...stack, element],
-      fromStart: true,
+      stack: [...stack, node],
+      isFromStart: true,
       progress: 0.0,
     );
   }
 
   TrajectoryStack pop() {
     if (stack.isEmpty) return this;
-    return TrajectoryStack(
-      stack: stack.sublist(0, stack.length - 1),
-      fromStart: true,
-      progress: 0.0,
-    );
+    if (stack.length == 1) {
+      // ノードが1つだけの場合、空のスタックを返す
+      return TrajectoryStack.empty;
+    }
+    final newStack = stack.sublist(0, stack.length - 1);
+    final newLast = newStack.last;
+    if (newLast is PuzzleEdge) {
+      // 最後の要素がEdgeの場合、進行方向を更新
+      final fromStart = (last as PuzzleNode).id == newLast.endNode.id;
+      return TrajectoryStack(
+        stack: newStack,
+        isFromStart: fromStart,
+        progress: 1.0,
+      );
+    } else {
+      // 最後の要素がNodeの場合、fromStartとprogressは気にしない
+      return TrajectoryStack(stack: newStack, isFromStart: true, progress: 0.0);
+    }
   }
 
-  TrajectoryStack moveOnNewEdge(PuzzleEdge edge) {
+  TrajectoryStack moveOnEdge(PuzzleEdge edge) {
     assert(
-      stack.isNotEmpty && stack.last is PuzzleNode,
+      stack.lastOrNull is PuzzleNode,
       'Last element must be a PuzzleNode to start a new edge',
     );
 
-    if (stack.length >= 2 &&
-        (stack[stack.length - 2] as PuzzleEdge?)?.edgeId == edge.edgeId) {
+    if (lastEdge == edge) {
       // 新しいEdgeと直前のEdgeが同じ場合は戻っているので、
       // 直前のEdgeを削除して進行方向を反転させる
       return TrajectoryStack(
         stack: stack.sublist(0, stack.length - 1),
-        fromStart: edge.endNode.id == (stack.last as PuzzleNode).id,
+        isFromStart: edge.endNode == last,
         progress: 1.0,
       );
     } else {
       return TrajectoryStack(
         stack: [...stack, edge],
-        fromStart: edge.startNode.id == (stack.last as PuzzleNode).id,
+        isFromStart: edge.startNode == last,
         progress: 0.0,
       );
     }

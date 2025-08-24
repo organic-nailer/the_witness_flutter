@@ -14,6 +14,8 @@ abstract class PuzzleBoardInterface {
   /// ポインターが移動したときの処理
   Offset? handlePointerMoved(Offset localDelta, bool isMouse);
 
+  void handlePointerUp(bool isMouse);
+
   /// パズルのスタックを解放する
   void freePuzzleStack();
 
@@ -63,6 +65,9 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
           EndPuzzle(_puzzleStateNotifier.value.isSolved),
         );
       },
+      (canSolve) {
+        _puzzleFieldState?.setCanSolve(canSolve);
+      },
       relativeLineWidth,
       relativeStartDiameter,
     );
@@ -92,7 +97,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
     if (currentTrajectory is PuzzleNode) return false;
     final currentEdge = currentTrajectory as PuzzleEdge;
 
-    final outNode = _puzzleStateNotifier.value.trajectoryStack.fromStart
+    final outNode = _puzzleStateNotifier.value.trajectoryStack.isFromStart
         ? currentEdge.endNode
         : currentEdge.startNode;
 
@@ -164,7 +169,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
     } else {
       if (_puzzleStateNotifier.value.status == PuzzleStatus.inPuzzle) {
         _puzzleStateNotifier.onTapDown(localPosition / puzzleSize);
-        return true; // Tap was handled@
+        return true; // Tap was handled
       }
       // start node check
       for (var startNodeId in widget.puzzle.startNodes) {
@@ -183,6 +188,13 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
   @override
   void freePuzzleStack() {
     _puzzleStateNotifier.freePuzzle();
+  }
+
+  @override
+  void handlePointerUp(bool isMouse) {
+    if (isMouse) {
+      _puzzleStateNotifier.onTapUp();
+    }
   }
 
   @override
@@ -223,7 +235,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
                         "Puzzle Status: ${puzzleState.status}\n"
                                 "Trajectory Stack Length: ${puzzleState.trajectoryStack.length}\n"
                                 "Trajectory Stack: ${puzzleState.trajectoryStack}\n"
-                                "Current Trajectory State: ${puzzleState.trajectoryStack.fromStart ? 'From Start' : 'From End'}, "
+                                "Current Trajectory State: ${puzzleState.trajectoryStack.isFromStart ? 'From Start' : 'From End'}, "
                                 "Progress: ${puzzleState.trajectoryStack.progress.toStringAsFixed(2)}\n"
                             .trim(),
                         style: TextStyle(

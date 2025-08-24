@@ -42,12 +42,14 @@ class PuzzleState {
 class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
   final void Function(Offset nodePosition) onPuzzleStarted;
   final void Function() onPuzzleReleased;
+  final void Function(bool canSolve)? onCanSolveChanged;
   final double relativeLineWidth;
   final double relativeStartDiameter;
   PuzzleStateNotifier(
     Puzzle puzzle,
     this.onPuzzleStarted,
     this.onPuzzleReleased,
+    this.onCanSolveChanged,
     this.relativeLineWidth,
     this.relativeStartDiameter,
   ) : super(
@@ -69,7 +71,9 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       final lastElement = value.trajectoryStack.lastOrNull;
       if (lastElement is PuzzleEdge) {
         // Update the progress of the last edge in the trajectory
-        final nVector = lastElement.getNVector(value.trajectoryStack.fromStart);
+        final nVector = lastElement.getNVector(
+          value.trajectoryStack.isFromStart,
+        );
         final movementAlongNVector = movement.dot(nVector);
 
         double newProgress =
@@ -78,10 +82,10 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
                 .clamp(0.0, 1.0);
         newProgress = _simulateUpdateProgress(newProgress);
         final newCursorPosition = Offset.lerp(
-          value.trajectoryStack.fromStart
+          value.trajectoryStack.isFromStart
               ? lastElement.startNode.position
               : lastElement.endNode.position,
-          value.trajectoryStack.fromStart
+          value.trajectoryStack.isFromStart
               ? lastElement.endNode.position
               : lastElement.startNode.position,
           newProgress,
@@ -94,11 +98,16 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         resolvedCursor = newCursorPosition;
         if (value.trajectoryStack.progress >= 1.0) {
           // If the progress reaches the end, pop the edge from the stack
-          final newNode = value.trajectoryStack.fromStart
+          final newNode = value.trajectoryStack.isFromStart
               ? lastElement.endNode
               : lastElement.startNode;
+          if (value.puzzle.endNodes.contains(newNode.id)) {
+            onCanSolveChanged?.call(true);
+          } else {
+            onCanSolveChanged?.call(false);
+          }
           value = value.copyWith(
-            trajectoryStack: value.trajectoryStack.push(newNode),
+            trajectoryStack: value.trajectoryStack.pushNode(newNode),
             cursorPosition: newNode.position,
           );
           resolvedCursor = newNode.position;
@@ -119,13 +128,14 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
               final edge = value.puzzle.edges[edgeId];
               if (edge != null) {
                 value = value.copyWith(
-                  trajectoryStack: value.trajectoryStack.moveOnNewEdge(edge),
+                  trajectoryStack: value.trajectoryStack.moveOnEdge(edge),
                 );
               }
               break;
             }
           }
         }
+        onCanSolveChanged?.call(false);
       }
     }
     return resolvedCursor;
@@ -138,7 +148,7 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       'Last element must be a PuzzleEdge to update progress',
     );
     final outNode = (lastElement as PuzzleEdge).getOutNode(
-      value.trajectoryStack.fromStart,
+      value.trajectoryStack.isFromStart,
     );
     final edgeLength = lastElement.length;
     double maxProgress;
@@ -163,7 +173,7 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
         final startNode = value.puzzle.nodes[nodeId];
         value = value.copyWith(
           status: PuzzleStatus.inPuzzle,
-          trajectoryStack: TrajectoryStack.fromStart(startNode!),
+          trajectoryStack: TrajectoryStack.startsAt(startNode!),
           cursorPosition: startNode.position,
         );
         onPuzzleStarted(startNode.position);
@@ -227,7 +237,8 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
     final closestEdge = distanceList.first.$1;
     final closestPosition = distanceList.first.$2.$2;
 
-    if (value.trajectoryStack.stack.contains(closestEdge)) {
+    if (currentElement != closestEdge &&
+        value.trajectoryStack.stack.contains(closestEdge)) {
       // 通り道の場合、そこまで戻る
       final index = value.trajectoryStack.stack.indexOf(closestEdge);
       final newStack = value.trajectoryStack.stack.sublist(0, index + 1);
@@ -236,129 +247,141 @@ class PuzzleStateNotifier extends ValueNotifier<PuzzleState> {
       value = value.copyWith(
         trajectoryStack: TrajectoryStack(
           stack: value.trajectoryStack.stack.sublist(0, index + 1),
-          fromStart: fromStart,
+          isFromStart: fromStart,
           progress: fromStart ? closestPosition : 1 - closestPosition,
         ),
       );
+      onCanSolveChanged?.call(false);
       return;
     }
 
-    if (currentElement is PuzzleEdge) {
-      if (value.trajectoryStack.lastOrNull == closestEdge) {
-        // 同じEdge内の場合
-        print(
-          "Edge内更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
+    bool updateEdge(double newProgress) {
+      final simulatedProgress = _simulateUpdateProgress(newProgress);
+      final currentEdge = value.trajectoryStack.last as PuzzleEdge;
+      print("simulateUpdateProgress: $simulatedProgress");
+      if (simulatedProgress == 1.0) {
+        final forwardNode = currentEdge.getOutNode(
+          value.trajectoryStack.isFromStart,
         );
         value = value.copyWith(
-          trajectoryStack: value.trajectoryStack.updateProgress(
-            _simulateUpdateProgress(
-              value.trajectoryStack.fromStart
-                  ? closestPosition
-                  : 1 - closestPosition,
-            ),
-          ),
+          trajectoryStack: value.trajectoryStack.pushNode(forwardNode),
         );
+        onCanSolveChanged?.call(value.puzzle.endNodes.contains(forwardNode.id));
         print("stack: ${value.trajectoryStack}");
+        return true;
+      } else if (simulatedProgress == 0.0) {
+        value = value.copyWith(trajectoryStack: value.trajectoryStack.pop());
+        onCanSolveChanged?.call(false);
+        print("stack: ${value.trajectoryStack}");
+        return true;
+      }
+      value = value.copyWith(
+        trajectoryStack: value.trajectoryStack.updateProgress(
+          simulatedProgress,
+        ),
+      );
+      print("stack: ${value.trajectoryStack}");
+      return false;
+    }
+
+    if (currentElement is PuzzleEdge) {
+      if (currentElement == closestEdge) {
+        // 同じEdge内の場合
+        print(
+          "Edge内更新: ${value.trajectoryStack.isFromStart ? closestPosition : 1 - closestPosition}",
+        );
+        updateEdge(
+          value.trajectoryStack.isFromStart
+              ? closestPosition
+              : 1 - closestPosition,
+        );
         return;
       }
       // 前方のEdgeの場合
-      final forwardNode = value.trajectoryStack.fromStart
-          ? currentElement.endNode
-          : currentElement.startNode;
-      if (closestEdge.startNode.id == forwardNode.id) {
+      final forwardNode = currentElement.getOutNode(
+        value.trajectoryStack.isFromStart,
+      );
+      if (closestEdge.startNode == forwardNode ||
+          closestEdge.endNode == forwardNode) {
         print("前方のEdge更新: $closestPosition");
         if (value.trajectoryStack.contains(forwardNode)) {
-          value = value.copyWith(
-            trajectoryStack: value.trajectoryStack.updateProgress(1.0),
-          );
-        } else {
-          value = value.copyWith(
-            trajectoryStack: value.trajectoryStack
-                .push(forwardNode)
-                .moveOnNewEdge(closestEdge)
-                .updateProgress(closestPosition),
-          );
-        }
-        print("stack: ${value.trajectoryStack}");
-        return;
-      } else if (closestEdge.endNode.id == forwardNode.id) {
-        print("前方のEdge更新: ${1 - closestPosition}");
-        if (value.trajectoryStack.contains(forwardNode)) {
+          // ただし、ForwardNodeが既に通ったノードの場合、そのEdgeには到達できないため
+          // ノードの手前で止まったことにする
           value = value.copyWith(
             trajectoryStack: value.trajectoryStack.updateProgress(
               _simulateUpdateProgress(1.0),
             ),
           );
         } else {
+          // まずはforwardNodeまで進む
+          final canGoForward = updateEdge(1.0);
+          if (!canGoForward) return;
+
+          // 新しいEdgeに進む
           value = value.copyWith(
-            trajectoryStack: value.trajectoryStack
-                .push(forwardNode)
-                .moveOnNewEdge(closestEdge)
-                .updateProgress(1 - closestPosition),
+            trajectoryStack: value.trajectoryStack.moveOnEdge(closestEdge),
+          );
+          updateEdge(
+            closestEdge.startNode == forwardNode
+                ? closestPosition
+                : closestPosition,
           );
         }
         print("stack: ${value.trajectoryStack}");
         return;
       }
+
       // 後方のEdgeの場合
-      if (value.trajectoryStack.contains(closestEdge)) {
-        print(
-          "後方のEdge更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
-        );
-        final newStack = value.trajectoryStack.pop().moveOnNewEdge(closestEdge);
-        value = value.copyWith(
-          trajectoryStack: newStack.updateProgress(
-            newStack.fromStart ? closestPosition : 1 - closestPosition,
-          ),
-        );
-        print("stack: ${value.trajectoryStack}");
-        return;
-      } else {
-        print(
-          "後方のEdge追加: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
-        );
-        final newStack = value.trajectoryStack.pop().moveOnNewEdge(closestEdge);
-        value = value.copyWith(
-          trajectoryStack: newStack.updateProgress(
-            _simulateUpdateProgress(
-              newStack.fromStart ? closestPosition : 1 - closestPosition,
-            ),
-          ),
-        );
-        print("stack: ${value.trajectoryStack}");
-        return;
-      }
+      print(
+        "後方のEdge更新: ${value.trajectoryStack.isFromStart ? closestPosition : 1 - closestPosition}",
+      );
+      final canGoFoward = updateEdge(0.0);
+      if (!canGoFoward) return;
+
+      value = value.copyWith(
+        trajectoryStack: value.trajectoryStack.moveOnEdge(closestEdge),
+      );
+
+      updateEdge(
+        value.trajectoryStack.isFromStart
+            ? closestPosition
+            : 1 - closestPosition,
+      );
+      print("stack: ${value.trajectoryStack}");
+      return;
     } else {
-      if (value.trajectoryStack.contains(closestEdge)) {
-        print(
-          "Nodeから戻る方向への更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
+      // currentElement is PuzzleNode
+      print(
+        "Nodeから新しいEdgeへの更新: ${value.trajectoryStack.isFromStart ? closestPosition : 1 - closestPosition}",
+      );
+      value = value.copyWith(
+        trajectoryStack: value.trajectoryStack.moveOnEdge(closestEdge),
+      );
+      updateEdge(
+        value.trajectoryStack.isFromStart
+            ? closestPosition
+            : 1 - closestPosition,
+      );
+      print("stack: ${value.trajectoryStack}");
+      return;
+    }
+  }
+
+  void onTapUp() {
+    if (value.status == PuzzleStatus.inPuzzle) {
+      final lastElement = value.trajectoryStack.lastOrNull;
+      if (lastElement is PuzzleNode &&
+          value.puzzle.endNodes.contains(lastElement.id)) {
+        // If the last element is a node and it's an end node, check if the puzzle is solved
+        final isSolved = PuzzleChecker().isPuzzleSolved(
+          value.puzzle,
+          value.trajectoryStack,
         );
-        final newStack = value.trajectoryStack.pop();
         value = value.copyWith(
-          trajectoryStack: newStack.updateProgress(
-            newStack.fromStart ? closestPosition : 1 - closestPosition,
-          ),
+          status: PuzzleStatus.cleared,
+          isSolved: isSolved,
         );
-        print("stack: ${value.trajectoryStack}");
-        return;
-      } else {
-        print(
-          "Nodeから新しいEdgeへの更新: ${value.trajectoryStack.fromStart ? closestPosition : 1 - closestPosition}",
-        );
-        value = value.copyWith(
-          trajectoryStack: value.trajectoryStack.moveOnNewEdge(closestEdge),
-        );
-        value = value.copyWith(
-          trajectoryStack: value.trajectoryStack.updateProgress(
-            _simulateUpdateProgress(
-              value.trajectoryStack.fromStart
-                  ? closestPosition
-                  : 1 - closestPosition,
-            ),
-          ),
-        );
-        print("stack: ${value.trajectoryStack}");
-        return;
+        onPuzzleReleased();
       }
     }
   }

@@ -28,6 +28,7 @@ abstract class PuzzleFieldInterface {
   void unregisterBoard(PuzzleBoardInterface board);
   RenderObject? get renderObject;
   void updatePuzzleState(PuzzleBoardInterface board, PuzzleStateData data);
+  void setCanSolve(bool value);
 }
 
 class PuzzleFieldInteractor extends InheritedWidget {
@@ -77,6 +78,14 @@ class PuzzleFieldState extends State<PuzzleField>
   PuzzleBoardInterface? _targetBoard;
 
   final Set<PuzzleBoardInterface> _registeredBoards = {};
+
+  bool canSolve = false;
+  @override
+  void setCanSolve(bool value) {
+    setState(() {
+      canSolve = value;
+    });
+  }
 
   @override
   void registerBoard(PuzzleBoardInterface board) {
@@ -200,7 +209,7 @@ class PuzzleFieldState extends State<PuzzleField>
     if (interactionType == PuzzleInteractionType.touch &&
         status == PuzzleFieldStatus.activePuzzle &&
         isClicking) {
-      if (cursorPosition == null) return;
+      cursorPosition = position;
       for (var board in _registeredBoards) {
         final renderBox = board.renderObject as RenderBox;
         final matrix = context.findRenderObject()!.getTransformTo(renderBox);
@@ -221,8 +230,11 @@ class PuzzleFieldState extends State<PuzzleField>
     }
   }
 
-  void _onPointerDown() {
+  void _onPointerDown(Offset localPosition) {
     if (status == PuzzleFieldStatus.inactive) return;
+    if (interactionType == PuzzleInteractionType.touch) {
+      cursorPosition = localPosition;
+    }
     if (cursorPosition == null) return;
     for (var board in _registeredBoards) {
       final renderBox = board.renderObject as RenderBox;
@@ -271,9 +283,15 @@ class PuzzleFieldState extends State<PuzzleField>
       setState(() {
         interactionType = PuzzleInteractionType.touch;
       });
-      print("hogehoge66");
       board.handlePointerDown(offset, false);
     }
+  }
+
+  void _onPointerUp(Offset localPosition) {
+    if (status != PuzzleFieldStatus.activePuzzle) return;
+    _targetBoard?.handlePointerUp(
+      interactionType == PuzzleInteractionType.keyMouse,
+    );
   }
 
   @override
@@ -297,9 +315,11 @@ class PuzzleFieldState extends State<PuzzleField>
             },
             onPointerDown: (event) {
               print('Pointer down at: $cursorPosition in PuzzleField');
-              _onPointerDown();
+              _onPointerDown(event.localPosition);
             },
-            onPointerUp: (event) {},
+            onPointerUp: (event) {
+              _onPointerUp(event.localPosition);
+            },
             onPointerCancel: (event) {},
             onPointerMove: (event) {
               _onPointerMoved(
@@ -315,19 +335,25 @@ class PuzzleFieldState extends State<PuzzleField>
                   if (widget.child != null) widget.child!,
                   if (isActive)
                     Positioned.fill(
-                      child: IgnorePointer(
-                        child: Container(
-                          width: 200,
-                          height: 200,
-                          decoration: BoxDecoration(
-                            // 背景色は指定しない（またはColors.transparent）
-                            // これにより下のウィジェットが透けて見える
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.5),
-                              width: 48.0,
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final shortest = constraints.biggest.shortestSide;
+                          return IgnorePointer(
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 500),
+                              decoration: BoxDecoration(
+                                // 背景色は指定しない（またはColors.transparent）
+                                // これにより下のウィジェットが透けて見える
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.5),
+                                  width: canSolve
+                                      ? shortest * 0.08
+                                      : shortest * 0.05,
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
                     ),
                   if (interactionType == PuzzleInteractionType.keyMouse &&

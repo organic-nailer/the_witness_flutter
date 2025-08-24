@@ -35,10 +35,10 @@ class TrajectoryPainter extends CustomPainter {
     if (trajectoryStack.last is PuzzleEdge) {
       length--;
       final lastEdge = trajectoryStack.last as PuzzleEdge;
-      final inNodePosition = trajectoryStack.fromStart
+      final inNodePosition = trajectoryStack.isFromStart
           ? lastEdge.startNode.position
           : lastEdge.endNode.position;
-      final outNodePosition = trajectoryStack.fromStart
+      final outNodePosition = trajectoryStack.isFromStart
           ? lastEdge.endNode.position
           : lastEdge.startNode.position;
       final progress = trajectoryStack.progress;
