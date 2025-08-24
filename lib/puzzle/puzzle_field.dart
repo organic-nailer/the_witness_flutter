@@ -135,11 +135,21 @@ class PuzzleFieldState extends State<PuzzleField>
         print('Puzzle was not completed.');
         _targetBoard?.freePuzzleStack();
       }
-      setState(() {
-        status = PuzzleFieldStatus.activeFree;
-        cursorStrategy = FreeCursorStrategy();
-        _targetBoard = null;
-      });
+      if (interactionType == PuzzleInteractionType.touch) {
+        setState(() {
+          status = PuzzleFieldStatus.inactive;
+          cursorStrategy = InactiveCursorStrategy();
+          cursorPosition = null;
+          _targetBoard = null;
+        });
+        return;
+      } else {
+        setState(() {
+          status = PuzzleFieldStatus.activeFree;
+          cursorStrategy = FreeCursorStrategy();
+          _targetBoard = null;
+        });
+      }
       // Handle end puzzle logic
     }
   }
@@ -273,7 +283,7 @@ class PuzzleFieldState extends State<PuzzleField>
     for (var board in _registeredBoards) {
       final renderBox = board.renderObject as RenderBox;
       final matrix = context.findRenderObject()!.getTransformTo(renderBox);
-      final offset = matrix.transformOffset(cursorPosition!);
+      final offset = matrix.transformOffset(position);
       if (offset.dx < 0 ||
           offset.dy < 0 ||
           offset.dx > renderBox.size.width ||

@@ -192,7 +192,7 @@ class _PuzzleBoardViewState extends State<PuzzleBoardView>
 
   @override
   void handlePointerUp(bool isMouse) {
-    if (isMouse) {
+    if (!isMouse) {
       _puzzleStateNotifier.onTapUp();
     }
   }
