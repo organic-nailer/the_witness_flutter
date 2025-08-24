@@ -1,0 +1,51 @@
+# .github/workflows/deploy.yml
+
+name: Deploy Flutter Web to GitHub Pages
+
+# mainブランチにpushされた時にこのワークフローを実行する
+on:
+  push:
+    branches:
+      - main
+
+# 権限の設定：GitHub Pagesへのデプロイに必要
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest # 実行環境として最新のUbuntuを使用
+
+    steps:
+      # ステップ1: リポジトリのコードをチェックアウト
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ステップ2: Flutter環境をセットアップ
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable' # 安定版のFlutterを使用
+
+      # ステップ3: 依存パッケージをインストール
+      - name: Install dependencies
+        run: flutter pub get
+
+      # ステップ4: Flutter Webをビルド
+      # ここが重要だ。--base-hrefオプションで、公開URLのサブディレクトリを自動で設定する。
+      # これにより、index.htmlを手動で編集する手間が省ける。
+      - name: Build Flutter web
+        run: flutter build web --release --base-href /${{ github.event.repository.name }}/
+
+      # ステップ5: ビルド成果物をアーティファクトとしてアップロード
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./build/web
+
+      # ステップ6: GitHub Pagesにデプロイ
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
