@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:the_witness_flutter/puzzle/logic/definitions/def_string_parser.dart';
+import 'package:the_witness_flutter/puzzle/logic/definitions/stage1/stage1.dart';
 import 'package:the_witness_flutter/puzzle/puzzle_board_view.dart';
 import 'package:the_witness_flutter/puzzle/puzzle_field.dart';
 
@@ -22,7 +22,7 @@ class _PlaygroundViewState extends State<PlaygroundView> {
             child: Padding(
               padding: const EdgeInsets.all(32.0),
               child: PuzzleBoardView(
-                puzzle: DefStringParser.parse(puzzleString),
+                puzzle: Stage1Definitions.puzzles[2].generate(),
               ),
             ),
           ),

@@ -4,18 +4,6 @@ import 'dart:ui';
 import 'package:the_witness_flutter/puzzle/logic/puzzle.dart';
 import 'package:the_witness_flutter/puzzle/logic/puzzle_element.dart';
 
-final puzzleString = """
-+-----------^
-|        
-+--+  +--+  +
-   |  |  |  |
-+--+--+--+  |
-|     |     |
-+  +--+--+--+
-   |  |  |   
-O--+  +--+--+
-""";
-
 const Set<String> startNodeCharSet = {'O'};
 const Set<String> endNodeCharSet = {'^', 'v', '>', '<', 'L', '♢'};
 const Set<String> normalNodeCharSet = {'+'};
